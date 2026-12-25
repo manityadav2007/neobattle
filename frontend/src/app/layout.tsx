@@ -6,6 +6,7 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import SplashScreen from '@/components/SplashScreen';
 import AppScrollReset from '@/components/AppScrollReset';
 import AppLoginGate from '@/components/AppLoginGate';
+import BrowserRouteGuard from '@/components/BrowserRouteGuard';
 import NotificationPermissionPrompt from '@/components/NotificationPermissionPrompt';
 import ForegroundNotificationToast from '@/components/ForegroundNotificationToast';
 import AppContentReadyNotifier from '@/components/AppContentReadyNotifier';
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       >
         <SplashScreen />
         <AuthProvider>
+          <BrowserRouteGuard />
           <AppScrollReset />
           <ServiceWorkerRegister />
           <AppLoginGate>

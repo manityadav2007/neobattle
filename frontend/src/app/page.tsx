@@ -96,8 +96,17 @@ export default function HomePage() {
   }, [isApp, router]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('download=required')) {
+    if (typeof window === 'undefined') return;
+
+    if (window.location.search.includes('download=required')) {
       setDownloadRequired(true);
+    }
+
+    // Keep / strictly as the APK download landing page even on #tournament / #tournaments hashes
+    const hash = window.location.hash.toLowerCase();
+    if (hash === '#tournament' || hash === '#tournaments') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, []);
 

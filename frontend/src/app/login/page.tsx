@@ -17,13 +17,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+
     if (isAuthenticated()) {
-      router.replace('/dashboard');
+      router.replace(params?.get('from') === 'admin' ? '/admin' : '/dashboard');
       return;
     }
 
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
+    if (params) {
       const urlError = params.get('error');
       if (urlError) {
         if (urlError === 'auth_failed') {
@@ -42,7 +44,10 @@ export default function LoginPage() {
 
     try {
       await authApi.login({ email: email.trim().toLowerCase(), password });
-      router.push('/dashboard');
+      const params =
+        typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const dest = params?.get('from') === 'admin' ? '/admin' : '/dashboard';
+      router.push(dest);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

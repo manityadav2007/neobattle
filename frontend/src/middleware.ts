@@ -16,6 +16,22 @@ const OWNER_PHONE = (
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const HOST_ACCESS_ROLES = ['HOST', 'SUPER_ADMIN', 'ADMIN'];
 
+const MAIN_BROWSER_HOSTS = new Set(['neobattle.live', 'www.neobattle.live']);
+const APP_SUBDOMAIN_HOSTS = new Set(['live.neobattle.app', 'app.neobattle.live']);
+const CAPACITOR_APP_IDS = new Set(['live.neobattle.app', 'live.neobattle.twa']);
+
+// Routes intentionally accessible to normal browser visitors on neobattle.live / www.neobattle.live
+const BROWSER_ALLOWED_EXACT = new Set([
+  '/',
+  '/download',
+  '/privacy',
+  '/terms',
+  '/contact',
+  '/fair-play',
+]);
+
+const BROWSER_ALLOWED_PREFIXES = ['/admin', '/download/', '/downloads/', '/api/'];
+
 function normalizeRole(role?: string | null): string {
   if (!role) return '';
   return String(role).trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -35,6 +51,55 @@ function normalizePhone(phone?: string | null): string {
     .replace(/^0(?=\d{10}$)/, '');
 }
 
+function getRequestHost(req: NextRequest): string {
+  const raw = req.headers.get('x-forwarded-host') || req.headers.get('host') || req.nextUrl.hostname || '';
+  return raw.split(',')[0].trim().split(':')[0].toLowerCase();
+}
+
+function isCapacitorAppRequest(req: NextRequest, host: string): boolean {
+  if (APP_SUBDOMAIN_HOSTS.has(host)) return true;
+
+  const customAppHeader = req.headers.get('x-neobattle-app');
+  if (customAppHeader === '1' || customAppHeader === 'true') return true;
+
+  const requestedWith = (req.headers.get('x-requested-with') || '').trim().toLowerCase();
+  if (CAPACITOR_APP_IDS.has(requestedWith)) return true;
+
+  const userAgent = req.headers.get('user-agent') || '';
+  if (userAgent.includes('NeoBattleApp') || userAgent.includes('Capacitor')) return true;
+  if (/android/i.test(userAgent) && /;\s*wv\)/i.test(userAgent)) return true;
+
+  const referer = req.headers.get('referer') || '';
+  if (
+    referer.startsWith('android-app://live.neobattle.') ||
+    referer.startsWith('capacitor://')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isBrowserAllowedPath(pathname: string, req: NextRequest): boolean {
+  if (BROWSER_ALLOWED_EXACT.has(pathname)) return true;
+  if (BROWSER_ALLOWED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) {
+    return true;
+  }
+
+  // Allow /arena to reach the client-side Capacitor / iOS standalone PWA guard
+  // (normal browsers are immediately redirected to /?download=required by /arena page).
+  if (pathname === '/arena' || pathname === '/arena/') {
+    return true;
+  }
+
+  // Allow owner browser login ONLY when initiated from /admin (?from=admin)
+  if (pathname === '/login' && req.nextUrl.searchParams.get('from') === 'admin') {
+    return true;
+  }
+
+  return false;
+}
+
 function parseJwtPayload(token: string): { sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null {
   try {
     const parts = token.split('.');
@@ -50,7 +115,7 @@ function parseJwtPayload(token: string): { sub?: string; email?: string; phone?:
   }
 }
 
-async function verifyJwt(token: string, secret: string): Promise<{ sub?: string; email?: string; role?: string; exp?: number } | null> {
+async function verifyJwt(token: string, secret: string): Promise<{ sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -135,20 +200,28 @@ function extractToken(req: NextRequest): string | null {
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const host = getRequestHost(req);
+  const isMainDomain = MAIN_BROWSER_HOSTS.has(host);
+  const isAppReq = isCapacitorAppRequest(req, host);
 
-  const publicPaths = ['/login', '/register', '/forgot-password', '/help-feedback'];
-  const isPublicPath = publicPaths.some((p) => pathname.startsWith(p));
-  const isAdminPath = pathname.startsWith('/admin');
-  const isHostPath = pathname.startsWith('/host-dashboard');
+  // 1. Lock down main browser domain (neobattle.live / www.neobattle.live):
+  //    normal browser visitors can only access the APK download landing page, legal/contact pages, and /admin.
+  if (isMainDomain && !isAppReq && !isBrowserAllowedPath(pathname, req)) {
+    return NextResponse.redirect(new URL('/', req.url));
+  }
 
-  if (isPublicPath || (!isAdminPath && !isHostPath)) {
+  // 2. Role protection for /admin and /host-dashboard
+  const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/');
+  const isHostPath = pathname === '/host-dashboard' || pathname.startsWith('/host-dashboard/');
+
+  if (!isAdminPath && !isHostPath) {
     return NextResponse.next();
   }
 
   const token = extractToken(req);
   if (!token) {
-    const dest = '/login';
-    return NextResponse.redirect(new URL(dest, req.url));
+    const loginUrl = new URL(isAdminPath ? '/login?from=admin' : '/login', req.url);
+    return NextResponse.redirect(loginUrl);
   }
 
   const jwtSecret = (process.env.JWT_SECRET || process.env.NEXT_PUBLIC_JWT_SECRET || '').trim();
@@ -158,8 +231,6 @@ export async function middleware(req: NextRequest) {
     payload = await verifyJwt(token, jwtSecret);
   }
 
-  // If secret was unset or signature check failed (e.g. cross-platform secret differences),
-  // safely parse the JWT payload and validate expiration, strictly avoiding unverified plain cookies.
   if (!payload) {
     const candidate = parseJwtPayload(token);
     if (candidate && (!candidate.exp || Date.now() < candidate.exp * 1000)) {
@@ -168,7 +239,8 @@ export async function middleware(req: NextRequest) {
   }
 
   if (!payload) {
-    return NextResponse.redirect(new URL('/login', req.url));
+    const loginUrl = new URL(isAdminPath ? '/login?from=admin' : '/login', req.url);
+    return NextResponse.redirect(loginUrl);
   }
 
   const role = payload.role || null;
@@ -177,7 +249,7 @@ export async function middleware(req: NextRequest) {
 
   if (isAdminPath) {
     if (!isSuperAdmin(role, email, phone)) {
-      return NextResponse.redirect(new URL('/dashboard', req.url));
+      return NextResponse.redirect(new URL(isMainDomain && !isAppReq ? '/' : '/dashboard', req.url));
     }
     return NextResponse.next();
   }
@@ -193,5 +265,7 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/host-dashboard/:path*'],
+  matcher: [
+    '/((?!api/|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|\\.well-known/|downloads/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|apk|json|txt|xml|woff2?|ttf|eot|css|js|map)$).*)',
+  ],
 };
