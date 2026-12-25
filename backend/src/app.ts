@@ -19,6 +19,7 @@ import path from 'path';
 import authRoutes from './routes/auth.routes';
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = parseInt(process.env.PORT || '4000', 10);
 
 // Trust the first proxy hop — required for correct IP on Render

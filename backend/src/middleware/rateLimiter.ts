@@ -100,6 +100,28 @@ export const authLimiter = rateLimit({
   ),
 });
 
+// Tighter limiter for login attempts against credential stuffing
+export const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: buildHandler(
+    'Too many login attempts from this IP. Please wait 15 minutes before trying again.',
+  ),
+});
+
+// Strict limiter for OTP send/reset to prevent brute-force & Resend quota abuse
+export const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: buildHandler(
+    'Too many OTP requests from this IP. Please wait 15 minutes before trying again.',
+  ),
+});
+
 // ---------------------------------------------------------------------------
 // Webhook routes limiter — protect SMS & payment ingest endpoints
 // ---------------------------------------------------------------------------

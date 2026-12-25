@@ -159,48 +159,60 @@ export async function updateRedemptionStatus(req: AuthenticatedRequest, res: Res
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.giftCardRedemption.update({
-      where: { id },
-      data: {
-        status,
-        ...(status === 'APPROVED' ? { code: code!.trim(), reviewedAt: new Date() } : {}),
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (status === 'APPROVED') {
-      await tx.transaction.updateMany({
-        where: { metadata: { path: ['redemptionId'], equals: id }, type: 'WITHDRAWAL', status: 'PENDING' },
-        data: { status: 'COMPLETED', description: `Gift card delivered: ${redemption.giftCard.name} (₹${Number(redemption.giftCard.value)})` },
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Atomically claim redemption first so concurrent rejections cannot double-refund
+      const claimed = await tx.giftCardRedemption.updateMany({
+        where: { id, status: 'PENDING' },
+        data: {
+          status,
+          ...(status === 'APPROVED' ? { code: code!.trim() } : {}),
+          reviewedAt: new Date(),
+        },
       });
-    }
+      if (claimed.count === 0) {
+        throw new Error('ALREADY_REVIEWED');
+      }
 
-    if (status === 'REJECTED') {
-      const wallet = await tx.wallet.findUnique({ where: { userId: redemption.userId } });
-      if (wallet) {
-        await tx.wallet.update({
-          where: { id: wallet.id },
-          data: { balance: { increment: redemption.giftCard.priceInCoins } },
-        });
-        await tx.transaction.create({
-          data: {
-            userId: redemption.userId,
-            walletId: wallet.id,
-            type: 'REFUND',
-            status: 'COMPLETED',
-            amount: new Decimal(Number(redemption.giftCard.priceInCoins)),
-            description: `Refund — gift card request rejected: ${redemption.giftCard.name}`,
-            metadata: { redemptionId: id },
-          },
+      if (status === 'APPROVED') {
+        await tx.transaction.updateMany({
+          where: { metadata: { path: ['redemptionId'], equals: id }, type: 'WITHDRAWAL', status: 'PENDING' },
+          data: { status: 'COMPLETED', description: `Gift card delivered: ${redemption.giftCard.name} (₹${Number(redemption.giftCard.value)})` },
         });
       }
-      await tx.transaction.updateMany({
-        where: { metadata: { path: ['redemptionId'], equals: id }, type: 'WITHDRAWAL', status: 'PENDING' },
-        data: { status: 'CANCELLED' },
-      });
+
+      if (status === 'REJECTED') {
+        const wallet = await tx.wallet.findUnique({ where: { userId: redemption.userId } });
+        if (wallet) {
+          await tx.wallet.update({
+            where: { id: wallet.id },
+            data: { balance: { increment: redemption.giftCard.priceInCoins } },
+          });
+          await tx.transaction.create({
+            data: {
+              userId: redemption.userId,
+              walletId: wallet.id,
+              type: 'REFUND',
+              status: 'COMPLETED',
+              amount: new Decimal(Number(redemption.giftCard.priceInCoins)),
+              description: `Refund — gift card request rejected: ${redemption.giftCard.name}`,
+              metadata: { redemptionId: id },
+            },
+          });
+        }
+        await tx.transaction.updateMany({
+          where: { metadata: { path: ['redemptionId'], equals: id }, type: 'WITHDRAWAL', status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
+    });
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_REVIEWED') {
+      res.status(409).json({ success: false, message: 'Already reviewed' });
+      return;
     }
-  });
+    throw err;
+  }
 
   res.json({
     success: true,

@@ -2,15 +2,17 @@ import { Response } from 'express';
 import { prisma } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { Decimal } from '@prisma/client/runtime/library';
-import { TransactionStatus, TransactionType, RedeemStatus } from '@prisma/client';
+import { TransactionStatus, TransactionType } from '@prisma/client';
+import { validateAmount } from '../config/walletLimits';
 import * as adminController from './admin.controller';
 
 export async function createRedeemRequest(req: AuthenticatedRequest, res: Response): Promise<void> {
   const { amount, type, accountDetails } = req.body;
   const userId = req.user!.id;
 
-  if (!amount || amount <= 0) {
-    res.status(400).json({ success: false, message: 'Invalid amount' });
+  const validation = validateAmount(amount);
+  if (!validation.valid) {
+    res.status(400).json({ success: false, message: validation.message || 'Invalid amount' });
     return;
   }
 
@@ -19,43 +21,66 @@ export async function createRedeemRequest(req: AuthenticatedRequest, res: Respon
     return;
   }
 
-  const wallet = await prisma.wallet.findUnique({ where: { userId } });
-  if (!wallet || Number(wallet.balance) < amount) {
-    res.status(400).json({ success: false, message: 'Insufficient balance' });
-    return;
+  const redeemDecimal = new Decimal(validation.value);
+
+  try {
+    const request = await prisma.$transaction(async (tx) => {
+      const wallet = await tx.wallet.findUnique({ where: { userId } });
+      if (!wallet) {
+        throw new Error('WALLET_NOT_FOUND');
+      }
+
+      // Atomic conditional decrement guarantees balance >= amount under concurrent requests
+      const deducted = await tx.wallet.updateMany({
+        where: { id: wallet.id, balance: { gte: redeemDecimal } },
+        data: { balance: { decrement: redeemDecimal } },
+      });
+
+      if (deducted.count === 0) {
+        throw new Error('INSUFFICIENT_BALANCE');
+      }
+
+      const created = await tx.redeemRequest.create({
+        data: {
+          userId,
+          amount: redeemDecimal,
+          type,
+          accountDetails: typeof accountDetails === 'string' ? accountDetails.trim() || null : null,
+        },
+      });
+
+      await tx.transaction.create({
+        data: {
+          walletId: wallet.id,
+          userId,
+          type: TransactionType.WITHDRAWAL,
+          status: TransactionStatus.PENDING,
+          amount: redeemDecimal,
+          description: `Redeem request: ${type} — pending admin approval`,
+          metadata: { redeemRequestId: created.id },
+        },
+      });
+
+      return created;
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Redeem request submitted for admin approval. Funds held until review.',
+      data: request,
+    });
+  } catch (err: any) {
+    if (err?.message === 'WALLET_NOT_FOUND') {
+      res.status(404).json({ success: false, message: 'Wallet not found' });
+      return;
+    }
+    if (err?.message === 'INSUFFICIENT_BALANCE') {
+      res.status(400).json({ success: false, message: 'Insufficient balance' });
+      return;
+    }
+    console.error('[Redeem] createRedeemRequest error:', err);
+    res.status(500).json({ success: false, message: 'Failed to submit redeem request' });
   }
-
-  const request = await prisma.redeemRequest.create({
-    data: {
-      userId,
-      amount: new Decimal(amount),
-      type,
-      accountDetails: accountDetails || null,
-    },
-  });
-
-  await prisma.wallet.update({
-    where: { id: wallet.id },
-    data: { balance: { decrement: amount } },
-  });
-
-  await prisma.transaction.create({
-    data: {
-      walletId: wallet.id,
-      userId,
-      type: TransactionType.WITHDRAWAL,
-      status: TransactionStatus.PENDING,
-      amount: new Decimal(amount),
-      description: `Redeem request: ${type} — pending admin approval`,
-      metadata: { redeemRequestId: request.id },
-    },
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Redeem request submitted for admin approval. Funds held until review.',
-    data: request,
-  });
 }
 
 export async function listRedeemRequests(req: AuthenticatedRequest, res: Response): Promise<void> {

@@ -239,7 +239,7 @@ export async function listTournaments(req: AuthenticatedRequest, res: Response):
 
   const orderBy = isAll ? { createdAt: 'desc' as const } : { startTime: 'asc' as const };
 
-  const [tournaments, total] = await Promise.all([
+  const [rawTournaments, total] = await Promise.all([
     prisma.tournament.findMany({
       where,
       include: {
@@ -252,6 +252,9 @@ export async function listTournaments(req: AuthenticatedRequest, res: Response):
     }),
     prisma.tournament.count({ where }),
   ]);
+
+  // Never expose roomId or roomPassword in list endpoints or shared cache
+  const tournaments = rawTournaments.map(({ roomId: _roomId, roomPassword: _roomPassword, ...safe }) => safe);
 
   if (cacheKey) {
     await cacheSet(cacheKey, { tournaments, total }, 60);
@@ -362,7 +365,13 @@ export async function getTournament(req: AuthenticatedRequest, res: Response): P
 
   const now = new Date();
   const fiveMinBeforeStart = new Date(tournament.startTime.getTime() - 5 * 60 * 1000);
-  const canSeeRoom = isRegistered && now >= fiveMinBeforeStart;
+  const isPrivilegedViewer = Boolean(
+    req.user &&
+      (req.user.id === tournament.creatorId ||
+        req.user.role === 'ADMIN' ||
+        req.user.role === 'SUPER_ADMIN')
+  );
+  const canSeeRoom = isPrivilegedViewer || (isRegistered && now >= fiveMinBeforeStart);
 
   const { roomId, roomPassword, ...rest } = tournament;
   const isTeam = tournament.format === 'DUO' || tournament.format === 'SQUAD';

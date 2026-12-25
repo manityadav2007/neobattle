@@ -515,6 +515,27 @@ export class PaymentMatchingService {
     // Clean up expired orders first
     await this.cleanupExpiredOrders();
 
+    // Idempotency guard: never credit the same UTR/reference twice on webhook replay
+    if (utrNumber && typeof utrNumber === 'string' && utrNumber.trim()) {
+      const cleanUtr = utrNumber.trim();
+      const alreadyCredited = await prisma.transaction.findFirst({
+        where: {
+          reference: cleanUtr,
+          status: TransactionStatus.COMPLETED,
+          type: TransactionType.DEPOSIT,
+        },
+        select: { id: true },
+      });
+      if (alreadyCredited) {
+        return {
+          matched: false,
+          reason: 'DUPLICATE_UTR',
+          existingTransactionId: alreadyCredited.id,
+          utrNumber: cleanUtr,
+        };
+      }
+    }
+
     const normalizedAmount = Number(amount.toFixed(2));
     const now = new Date();
 
@@ -538,17 +559,15 @@ export class PaymentMatchingService {
       const creditAmount = match.requestedAmount ? Number(match.requestedAmount) : Math.floor(normalizedAmount);
 
       let hadLinkedClaim = false;
+      let claimed = false;
 
       await prisma.$transaction(async (txPrisma) => {
-        // 1. Credit requestedAmount (round amount) to user's wallet
-        await txPrisma.wallet.update({
-          where: { id: match.walletId },
-          data: { balance: { increment: creditAmount } },
-        });
-
-        // 2. Mark transaction as COMPLETED, release decimalOffset back to pool immediately
-        await txPrisma.transaction.update({
-          where: { id: match.id },
+        // 1. Atomically claim the transaction BEFORE crediting wallet to prevent double-credit races
+        const claimResult = await txPrisma.transaction.updateMany({
+          where: {
+            id: match.id,
+            status: { in: [TransactionStatus.PENDING, TransactionStatus.AWAITING_LATE_MATCH] },
+          },
           data: {
             status: TransactionStatus.COMPLETED,
             decimalOffset: null, // Released back to pool!
@@ -564,6 +583,17 @@ export class PaymentMatchingService {
               matchedAt: new Date().toISOString(),
             },
           },
+        });
+
+        if (claimResult.count === 0) {
+          return;
+        }
+        claimed = true;
+
+        // 2. Credit requestedAmount (round amount) to user's wallet exactly once
+        await txPrisma.wallet.update({
+          where: { id: match.walletId },
+          data: { balance: { increment: creditAmount } },
         });
 
         // 3. If a manual deposit claim exists for this transaction, mark it AUTO_RESOLVED
@@ -589,6 +619,10 @@ export class PaymentMatchingService {
           });
         }
       });
+
+      if (!claimed) {
+        return { matched: false, reason: 'ALREADY_PROCESSED', transactionId: match.id };
+      }
 
       // Send in-app notification to the user
       if (hadLinkedClaim) {
@@ -686,6 +720,22 @@ export class PaymentMatchingService {
     const creditAmount = Number(record.amount);
 
     await prisma.$transaction(async (txPrisma) => {
+      // 1. Atomically claim unmatched payment first so concurrent admin clicks cannot double-credit
+      const claimed = await txPrisma.unmatchedPayment.updateMany({
+        where: { id: unmatchedId, status: 'PENDING' },
+        data: {
+          status: 'RESOLVED',
+          resolvedAt: new Date(),
+          resolvedBy: adminUserId,
+          resolvedUserId: targetUser.id,
+          notes: notes || 'Manually credited by admin',
+        },
+      });
+
+      if (claimed.count === 0) {
+        throw new Error('This payment has already been resolved');
+      }
+
       let wallet = targetUser.wallet;
       if (!wallet) {
         wallet = await txPrisma.wallet.create({
@@ -693,13 +743,13 @@ export class PaymentMatchingService {
         });
       }
 
-      // 1. Credit wallet
+      // 2. Credit wallet exactly once
       await txPrisma.wallet.update({
         where: { id: wallet.id },
         data: { balance: { increment: creditAmount } },
       });
 
-      // 2. Create completed deposit transaction
+      // 3. Create completed deposit transaction
       await txPrisma.transaction.create({
         data: {
           walletId: wallet.id,
@@ -719,18 +769,6 @@ export class PaymentMatchingService {
             adminUserId,
             notes: notes || 'Manually credited by admin',
           },
-        },
-      });
-
-      // 3. Mark unmatched payment as resolved
-      await txPrisma.unmatchedPayment.update({
-        where: { id: unmatchedId },
-        data: {
-          status: 'RESOLVED',
-          resolvedAt: new Date(),
-          resolvedBy: adminUserId,
-          resolvedUserId: targetUser.id,
-          notes: notes || 'Manually credited by admin',
         },
       });
     });

@@ -25,7 +25,7 @@ export async function uploadAvatar(req: AuthenticatedRequest, res: Response): Pr
     res.json({ success: true, data: { avatarUrl } });
   } catch (error) {
     console.error('[Upload] avatar error:', error);
-    res.status(500).json({ success: false, message: 'Upload failed: ' + (error instanceof Error ? error.message : 'Unknown error') });
+    res.status(500).json({ success: false, message: 'Upload failed' });
   }
 }
 

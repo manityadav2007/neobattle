@@ -75,55 +75,68 @@ export async function approveUpiPayment(req: AuthenticatedRequest, res: Response
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    let wallet = payment.user.wallet;
-    if (!wallet) {
-      wallet = await tx.wallet.create({
-        data: { userId: payment.userId, balance: 0 },
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Atomically claim the pending payment first to prevent double-approval credits
+      const claimed = await tx.upiPayment.updateMany({
+        where: { id: paymentId, status: 'PENDING' },
+        data: { status: 'APPROVED', reviewedBy: reviewerId, reviewedAt: new Date() },
       });
-    }
+      if (claimed.count === 0) {
+        throw new Error('ALREADY_PROCESSED');
+      }
 
-    await tx.wallet.update({
-      where: { id: wallet.id },
-      data: { balance: { increment: payment.amount } },
-    });
-
-    await tx.transaction.create({
-      data: {
-        walletId: wallet.id,
-        userId: payment.userId,
-        type: TransactionType.DEPOSIT,
-        status: TransactionStatus.COMPLETED,
-        amount: payment.amount,
-        description: payment.tournamentId
-          ? `UPI payment for tournament entry (UTR: ${payment.utrNumber})`
-          : `UPI wallet deposit (UTR: ${payment.utrNumber})`,
-        reference: payment.utrNumber,
-      },
-    });
-
-    if (payment.tournamentId) {
-      const existing = await tx.tournamentEntry.findUnique({
-        where: { tournamentId_userId: { tournamentId: payment.tournamentId, userId: payment.userId } },
-      });
-      if (!existing) {
-        await tx.tournamentEntry.create({
-          data: {
-            tournamentId: payment.tournamentId,
-            userId: payment.userId,
-            isPaid: true,
-          },
+      let wallet = payment.user.wallet;
+      if (!wallet) {
+        wallet = await tx.wallet.create({
+          data: { userId: payment.userId, balance: 0 },
         });
       }
-    }
 
-    await tx.upiPayment.update({
-      where: { id: paymentId },
-      data: { status: 'APPROVED', reviewedBy: reviewerId, reviewedAt: new Date() },
+      await tx.wallet.update({
+        where: { id: wallet.id },
+        data: { balance: { increment: payment.amount } },
+      });
+
+      await tx.transaction.create({
+        data: {
+          walletId: wallet.id,
+          userId: payment.userId,
+          type: TransactionType.DEPOSIT,
+          status: TransactionStatus.COMPLETED,
+          amount: payment.amount,
+          description: payment.tournamentId
+            ? `UPI payment for tournament entry (UTR: ${payment.utrNumber})`
+            : `UPI wallet deposit (UTR: ${payment.utrNumber})`,
+          reference: payment.utrNumber,
+        },
+      });
+
+      if (payment.tournamentId) {
+        const existing = await tx.tournamentEntry.findUnique({
+          where: { tournamentId_userId: { tournamentId: payment.tournamentId, userId: payment.userId } },
+        });
+        if (!existing) {
+          await tx.tournamentEntry.create({
+            data: {
+              tournamentId: payment.tournamentId,
+              userId: payment.userId,
+              isPaid: true,
+            },
+          });
+        }
+      }
     });
-  });
 
-  res.json({ success: true, message: 'Payment approved' });
+    res.json({ success: true, message: 'Payment approved' });
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_PROCESSED') {
+      res.status(409).json({ success: false, message: 'Payment has already been processed' });
+      return;
+    }
+    console.error('[Payment] approveUpiPayment error:', err);
+    res.status(500).json({ success: false, message: 'Failed to approve payment' });
+  }
 }
 
 export async function rejectUpiPayment(req: AuthenticatedRequest, res: Response): Promise<void> {

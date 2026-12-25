@@ -224,7 +224,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  const jwtSecret = (process.env.JWT_SECRET || process.env.NEXT_PUBLIC_JWT_SECRET || '').trim();
+  const jwtSecret = (process.env.JWT_SECRET || '').trim();
   let payload: { sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null = null;
 
   if (jwtSecret) {

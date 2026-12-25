@@ -282,8 +282,8 @@ export async function awardPrize(req: AuthenticatedRequest, res: Response): Prom
   }
 
   const prizeAmount = Number(amount);
-  if (prizeAmount <= 0) {
-    res.status(400).json({ success: false, message: 'Prize amount must be greater than 0' });
+  if (!Number.isFinite(prizeAmount) || prizeAmount <= 0) {
+    res.status(400).json({ success: false, message: 'Prize amount must be a valid number greater than 0' });
     return;
   }
 
@@ -446,21 +446,32 @@ export async function adjustWalletByUid(req: AuthenticatedRequest, res: Response
   }
 
   const adjustAmount = Number(amount);
+  if (!Number.isFinite(adjustAmount) || adjustAmount === 0) {
+    res.status(400).json({ success: false, message: 'Amount must be a valid non-zero number' });
+    return;
+  }
   const isCredit = adjustAmount > 0;
+  const absDecimal = new Decimal(Math.abs(adjustAmount).toFixed(2));
 
   try {
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const wallet = await tx.wallet.findUnique({ where: { userId: user.id } });
       if (!wallet) throw new Error('Wallet not found');
 
-      if (!isCredit && Number(wallet.balance) < Math.abs(adjustAmount)) {
-        throw new Error(`Insufficient balance. ${user.username} has ${formatCurrency(Number(wallet.balance))}`);
+      if (isCredit) {
+        await tx.wallet.update({
+          where: { id: wallet.id },
+          data: { balance: { increment: absDecimal } },
+        });
+      } else {
+        const deducted = await tx.wallet.updateMany({
+          where: { id: wallet.id, balance: { gte: absDecimal } },
+          data: { balance: { decrement: absDecimal } },
+        });
+        if (deducted.count === 0) {
+          throw new Error(`Insufficient balance. ${user.username} has ${formatCurrency(Number(wallet.balance))}`);
+        }
       }
-
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: { increment: adjustAmount } },
-      });
 
       await tx.transaction.create({
         data: {
@@ -500,7 +511,12 @@ export async function adjustWallet(req: AuthenticatedRequest, res: Response): Pr
   }
 
   const adjustAmount = Number(amount);
+  if (!Number.isFinite(adjustAmount) || adjustAmount === 0) {
+    res.status(400).json({ success: false, message: 'Amount must be a valid non-zero number' });
+    return;
+  }
   const isCredit = adjustAmount > 0;
+  const absDecimal = new Decimal(Math.abs(adjustAmount).toFixed(2));
   const targetUserId = user.id;
 
   try {
@@ -508,14 +524,20 @@ export async function adjustWallet(req: AuthenticatedRequest, res: Response): Pr
       const wallet = await tx.wallet.findUnique({ where: { userId: targetUserId } });
       if (!wallet) throw new Error('Wallet not found');
 
-      if (!isCredit && Number(wallet.balance) < Math.abs(adjustAmount)) {
-        throw new Error(`Insufficient balance. User has ${formatCurrency(Number(wallet.balance))}`);
+      if (isCredit) {
+        await tx.wallet.update({
+          where: { id: wallet.id },
+          data: { balance: { increment: absDecimal } },
+        });
+      } else {
+        const deducted = await tx.wallet.updateMany({
+          where: { id: wallet.id, balance: { gte: absDecimal } },
+          data: { balance: { decrement: absDecimal } },
+        });
+        if (deducted.count === 0) {
+          throw new Error(`Insufficient balance. User has ${formatCurrency(Number(wallet.balance))}`);
+        }
       }
-
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: { increment: adjustAmount } },
-      });
 
       await tx.transaction.create({
         data: {

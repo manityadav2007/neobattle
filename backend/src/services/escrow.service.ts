@@ -72,16 +72,19 @@ class EscrowService {
         return { success: false, message: 'Escrow not found or already processed' };
       }
 
+      const claimed = await tx.escrow.updateMany({
+        where: { id: escrowId, status: EscrowStatus.HELD },
+        data: { status: EscrowStatus.RELEASED, releasedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        return { success: false, message: 'Escrow not found or already processed' };
+      }
+
       const amount = Number(escrow.amount);
 
       await tx.wallet.update({
         where: { id: winnerWalletId },
         data: { balance: { increment: amount } },
-      });
-
-      await tx.escrow.update({
-        where: { id: escrowId },
-        data: { status: EscrowStatus.RELEASED, releasedAt: new Date() },
       });
 
       await tx.transaction.create({
@@ -108,14 +111,17 @@ class EscrowService {
         return { success: false, message: 'Escrow not found or already processed' };
       }
 
+      const claimed = await tx.escrow.updateMany({
+        where: { id: escrowId, status: EscrowStatus.HELD },
+        data: { status: EscrowStatus.REFUNDED, releasedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        return { success: false, message: 'Escrow not found or already processed' };
+      }
+
       await tx.wallet.update({
         where: { id: escrow.walletId },
         data: { balance: { increment: escrow.amount } },
-      });
-
-      await tx.escrow.update({
-        where: { id: escrowId },
-        data: { status: EscrowStatus.REFUNDED, releasedAt: new Date() },
       });
 
       await tx.transaction.create({

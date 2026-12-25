@@ -433,36 +433,26 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
 
       // 2. APPROVE FLOW
       if (status === 'APPROVED') {
-        // Guard: check that the linked deposit transaction has NOT already been completed/credited
-        if (claim.depositTransactionId) {
-          const linkedTx = await txPrisma.transaction.findUnique({
-            where: { id: claim.depositTransactionId },
-          });
-
-          if (linkedTx && linkedTx.status === TransactionStatus.COMPLETED) {
-            throw new Error('Associated deposit request was already completed and credited');
-          }
-        }
-
-        const creditAmount = claim.baseAmount ? Number(claim.baseAmount) : Number(claim.amount);
-        const creditDecimal = new Decimal(creditAmount);
-
-        // Fetch or create user's wallet
-        const wallet = await txPrisma.wallet.findUnique({ where: { userId: claim.userId } });
-        if (!wallet) {
-          throw new Error('User wallet not found');
-        }
-
-        // Single Credit: increment wallet balance exactly once
-        await txPrisma.wallet.update({
-          where: { id: wallet.id },
-          data: { balance: { increment: creditDecimal } },
+        // Atomically claim the deposit claim first to prevent concurrent double-approval
+        const claimLock = await txPrisma.depositRequest.updateMany({
+          where: { id: requestId, status: 'PENDING' },
+          data: {
+            status: 'APPROVED',
+            reviewedBy: adminUserId,
+            reviewedAt: new Date(),
+          },
         });
+        if (claimLock.count === 0) {
+          throw new Error('Deposit claim has already been reviewed');
+        }
 
-        // Update or create Transaction record
+        // Guard: atomically transition linked deposit transaction so it cannot be credited twice
         if (claim.depositTransactionId) {
-          await txPrisma.transaction.update({
-            where: { id: claim.depositTransactionId },
+          const txClaim = await txPrisma.transaction.updateMany({
+            where: {
+              id: claim.depositTransactionId,
+              status: { not: TransactionStatus.COMPLETED },
+            },
             data: {
               status: TransactionStatus.COMPLETED,
               decimalOffset: null, // Release decimal offset back to pool
@@ -480,7 +470,29 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
               },
             },
           });
-        } else {
+
+          if (txClaim.count === 0) {
+            throw new Error('Associated deposit request was already completed and credited');
+          }
+        }
+
+        const creditAmount = claim.baseAmount ? Number(claim.baseAmount) : Number(claim.amount);
+        const creditDecimal = new Decimal(creditAmount);
+
+        // Fetch user's wallet
+        const wallet = await txPrisma.wallet.findUnique({ where: { userId: claim.userId } });
+        if (!wallet) {
+          throw new Error('User wallet not found');
+        }
+
+        // Single Credit: increment wallet balance exactly once
+        await txPrisma.wallet.update({
+          where: { id: wallet.id },
+          data: { balance: { increment: creditDecimal } },
+        });
+
+        // Create Transaction record if none was linked
+        if (!claim.depositTransactionId) {
           await txPrisma.transaction.create({
             data: {
               walletId: wallet.id,
@@ -500,10 +512,10 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
           });
         }
 
-        // If an unmatched payment was linked, mark it as RESOLVED
+        // If an unmatched payment was linked, atomically mark it as RESOLVED
         if (unmatchedPaymentId) {
-          await txPrisma.unmatchedPayment.update({
-            where: { id: unmatchedPaymentId },
+          const resolvedUnmatched = await txPrisma.unmatchedPayment.updateMany({
+            where: { id: unmatchedPaymentId, status: 'PENDING' },
             data: {
               status: 'RESOLVED',
               resolvedAt: new Date(),
@@ -512,17 +524,10 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
               notes: `Linked to deposit claim ${claim.id} by admin ${req.user!.username || adminUserId}`,
             },
           });
+          if (resolvedUnmatched.count === 0) {
+            throw new Error('Linked unmatched payment was already resolved');
+          }
         }
-
-        // Update DepositRequest status
-        await txPrisma.depositRequest.update({
-          where: { id: requestId },
-          data: {
-            status: 'APPROVED',
-            reviewedBy: adminUserId,
-            reviewedAt: new Date(),
-          },
-        });
 
         // Audit Log entry with admin id and timestamp
         await txPrisma.auditLog.create({
@@ -552,8 +557,8 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
       if (status === 'REJECTED') {
         const reason = String(rejectionReason).trim();
 
-        await txPrisma.depositRequest.update({
-          where: { id: requestId },
+        const rejectLock = await txPrisma.depositRequest.updateMany({
+          where: { id: requestId, status: 'PENDING' },
           data: {
             status: 'REJECTED',
             rejectionReason: reason,
@@ -561,6 +566,9 @@ export async function reviewDepositRequest(req: AuthenticatedRequest, res: Respo
             reviewedAt: new Date(),
           },
         });
+        if (rejectLock.count === 0) {
+          throw new Error('Deposit claim has already been reviewed');
+        }
 
         // Audit Log entry with admin id, reason, and timestamp
         await txPrisma.auditLog.create({

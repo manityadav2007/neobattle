@@ -96,8 +96,17 @@ export async function changePassword(req: AuthenticatedRequest, res: Response): 
     return;
   }
 
-  if (newPassword.length < 6) {
-    res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
+  if (
+    typeof newPassword !== 'string' ||
+    newPassword.length < 8 ||
+    !/[A-Z]/.test(newPassword) ||
+    !/[a-z]/.test(newPassword) ||
+    !/[0-9]/.test(newPassword)
+  ) {
+    res.status(400).json({
+      success: false,
+      message: 'New password must be at least 8 characters and contain uppercase, lowercase, and a number',
+    });
     return;
   }
 
@@ -114,10 +123,13 @@ export async function changePassword(req: AuthenticatedRequest, res: Response): 
   }
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    }),
+    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+  ]);
 
   res.json({ success: true, message: 'Password updated successfully' });
 }

@@ -91,7 +91,7 @@ export async function handleSmsWebhook(req: Request, res: Response): Promise<voi
     console.error('[SMS Webhook] Error processing SMS payment:', err);
     res.status(500).json({
       success: false,
-      message: err.message || 'Error processing SMS webhook',
+      message: 'Error processing SMS webhook',
     });
   }
 }
