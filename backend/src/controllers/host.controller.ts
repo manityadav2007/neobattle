@@ -231,9 +231,11 @@ export async function completeTournament(req: AuthenticatedRequest, res: Respons
   const fractionalSurplus = prizePoolNum > 0 ? totalEntryCollection - prizePoolNum - hostCommissionNum - platformCommissionNum : 0;
   const adminAmount = platformCommissionNum + (fractionalSurplus > 0 ? fractionalSurplus : 0);
 
-  const ownerEmail = process.env.OWNER_EMAIL || 'ymanit330@gmail.com';
+  const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
   const adminUser = await prisma.user.findFirst({
-    where: { OR: [{ role: 'SUPER_ADMIN' }, { email: ownerEmail }] },
+    where: ownerEmail
+      ? { OR: [{ role: 'SUPER_ADMIN' }, { email: ownerEmail }] }
+      : { role: 'SUPER_ADMIN' },
     orderBy: { createdAt: 'asc' },
   });
 

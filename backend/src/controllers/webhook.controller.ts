@@ -6,7 +6,7 @@ import crypto from 'crypto';
 
 export async function handleSmsWebhook(req: Request, res: Response): Promise<void> {
   const configuredSecret = process.env.WEBHOOK_SECRET?.trim();
-  const incomingSecret = (req.header('X-Webhook-Secret') || req.header('x-webhook-secret') || req.query.secret)?.toString()?.trim();
+  const incomingSecret = (req.header('X-Webhook-Secret') || req.header('x-webhook-secret'))?.toString()?.trim();
 
   // Fail-closed: If WEBHOOK_SECRET is not configured in environment, reject all requests by default
   if (!configuredSecret) {

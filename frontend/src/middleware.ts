@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server';
 const OWNER_EMAIL = (
   process.env.OWNER_EMAIL ||
   process.env.NEXT_PUBLIC_OWNER_EMAIL ||
-  'ymanit330@gmail.com'
+  ''
 ).trim().toLowerCase();
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
@@ -74,7 +74,7 @@ async function verifyJwt(token: string, secret: string): Promise<{ sub?: string;
 function isOwner(role: string | null, email: string | null): boolean {
   const normRole = normalizeRole(role);
   const normEmail = normalizeEmail(email);
-  return normRole === 'SUPER_ADMIN' || (Boolean(normEmail) && normEmail === OWNER_EMAIL);
+  return normRole === 'SUPER_ADMIN' || (Boolean(OWNER_EMAIL) && Boolean(normEmail) && normEmail === OWNER_EMAIL);
 }
 
 function isSuperAdmin(role: string | null, email: string | null): boolean {
@@ -116,7 +116,7 @@ function extractToken(req: NextRequest): string | null {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  const publicPaths = ['/login', '/register', '/auth/callback', '/help-feedback'];
+  const publicPaths = ['/login', '/register', '/help-feedback'];
   const isPublicPath = publicPaths.some((p) => pathname.startsWith(p));
   const isAdminPath = pathname.startsWith('/admin');
   const isHostPath = pathname.startsWith('/host-dashboard');

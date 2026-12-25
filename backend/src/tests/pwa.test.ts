@@ -553,20 +553,12 @@ test('Capacitor Android wrapper - /mobile structure, config, theme, and offline 
   assert.ok(manifest.includes('android:scheme="neobattle"'), 'Manifest must register neobattle scheme');
   assert.ok(manifest.includes('android:host="auth"'), 'Manifest must register auth host');
 
-  // Frontend Capacitor packages & PKCE auth module
+  // Frontend Capacitor packages
   const frontendDir = path.resolve(__dirname, '../../../frontend');
   const frontendPkg = JSON.parse(fs.readFileSync(path.join(frontendDir, 'package.json'), 'utf8'));
   assert.ok(frontendPkg.dependencies['@capacitor/core'], '@capacitor/core must be in frontend dependencies');
   assert.ok(frontendPkg.dependencies['@capacitor/app'], '@capacitor/app must be in frontend dependencies');
   assert.ok(frontendPkg.dependencies['@capacitor/browser'], '@capacitor/browser must be in frontend dependencies');
-
-  const capAuthPath = path.join(frontendDir, 'src', 'lib', 'capacitorAuth.ts');
-  assert.ok(fs.existsSync(capAuthPath), 'frontend/src/lib/capacitorAuth.ts must exist');
-  const capAuth = fs.readFileSync(capAuthPath, 'utf8');
-  assert.ok(capAuth.includes('@capacitor/browser'), 'capacitorAuth must dynamically import @capacitor/browser');
-  assert.ok(capAuth.includes('@capacitor/app'), 'capacitorAuth must dynamically import @capacitor/app');
-  assert.ok(capAuth.includes('neobattle://auth'), 'capacitorAuth must listen for neobattle://auth');
-  assert.ok(capAuth.includes('generatePKCE'), 'capacitorAuth must implement PKCE generation');
 });
 
 test('App Mode Enhancements - Loading, Header, Scroll Reset, Leaderboard Top 3, Description Hiding, Login Gate', () => {
@@ -631,10 +623,11 @@ test('App Mode Enhancements - Loading, Header, Scroll Reset, Leaderboard Top 3, 
   assert.ok(fs.existsSync(loginGatePath), 'AppLoginGate.tsx must exist');
   const loginGate = fs.readFileSync(loginGatePath, 'utf8');
   assert.ok(loginGate.includes('Welcome to NEOBATTLE') || loginGate.includes('Welcome to'), 'Login gate must greet user');
-  assert.ok(loginGate.includes('Continue with Google'), 'Login gate must have Google button');
-  assert.ok(loginGate.includes('Continue with Discord'), 'Login gate must have Discord button');
+  assert.ok(loginGate.includes('Sign In') && loginGate.includes('/login'), 'Login gate must link to Sign In (/login)');
+  assert.ok(loginGate.includes('Create Account') && loginGate.includes('/register'), 'Login gate must link to Create Account (/register)');
+  assert.ok(!loginGate.includes('Continue with Google'), 'Login gate must not have Google OAuth button');
+  assert.ok(!loginGate.includes('Continue with Discord'), 'Login gate must not have Discord OAuth button');
   assert.ok(loginGate.includes('accessToken'), 'Login gate must check cached token hint');
-  assert.ok(loginGate.includes('/register'), 'Login gate must include link to create account');
   assert.ok(navbar.includes('!isApp ? ('), 'Navbar must remove Login / Join Arena box in app mode');
 });
 

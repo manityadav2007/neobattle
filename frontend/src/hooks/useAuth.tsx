@@ -164,10 +164,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const ownerEmail = (process.env.NEXT_PUBLIC_OWNER_EMAIL || 'ymanit330@gmail.com').trim().toLowerCase();
+  const ownerEmail = (process.env.NEXT_PUBLIC_OWNER_EMAIL || '').trim().toLowerCase();
   const userEmail = (user?.email || '').trim().toLowerCase();
   const userRole = (user?.role || '').trim().toUpperCase();
-  const isOwner = Boolean(userEmail) && userEmail === ownerEmail;
+  const isOwner = Boolean(ownerEmail) && Boolean(userEmail) && userEmail === ownerEmail;
   const isSuperAdmin = userRole === 'SUPER_ADMIN' || isOwner;
   const isAdmin = userRole === 'ADMIN' || userRole === 'MODERATOR' || isSuperAdmin;
   const isHost = userRole === 'HOST';

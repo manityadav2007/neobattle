@@ -60,7 +60,7 @@ export const hostOrSuper: RequestHandler = (req, res, next): void => {
   next();
 };
 
-const OWNER_EMAIL = process.env.OWNER_EMAIL || 'ymanit330@gmail.com';
+const OWNER_EMAIL = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
 
 export const ownerOnly: RequestHandler = (req, res, next): void => {
   if (!req.user) {
@@ -68,7 +68,8 @@ export const ownerOnly: RequestHandler = (req, res, next): void => {
     return;
   }
 
-  if (req.user.role !== UserRole.SUPER_ADMIN && req.user.email !== OWNER_EMAIL) {
+  const isOwnerEmail = Boolean(OWNER_EMAIL) && req.user.email.trim().toLowerCase() === OWNER_EMAIL;
+  if (req.user.role !== UserRole.SUPER_ADMIN && !isOwnerEmail) {
     res.status(403).json({ success: false, message: 'Owner access required' });
     return;
   }

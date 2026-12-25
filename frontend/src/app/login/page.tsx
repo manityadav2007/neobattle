@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Mail, Lock, AlertCircle } from 'lucide-react';
 import LogoAsset from '@/components/LogoAsset';
-import AuthSocialButtons from '@/components/AuthSocialButtons';
 import { authApi } from '@/lib/services';
 import { getErrorMessage, isAuthenticated } from '@/lib/api';
 
@@ -27,13 +26,7 @@ export default function LoginPage() {
       const params = new URLSearchParams(window.location.search);
       const urlError = params.get('error');
       if (urlError) {
-        if (urlError === 'google_auth_failed') {
-          setError('Google authentication failed. Please try signing in again.');
-        } else if (urlError === 'access_denied') {
-          setError('Google sign-in was cancelled.');
-        } else if (urlError === 'discord_auth_failed') {
-          setError('Discord authentication failed. Please try signing in again.');
-        } else if (urlError === 'auth_failed') {
+        if (urlError === 'auth_failed') {
           setError('Authentication failed. Please try again.');
         } else {
           setError(`Login failed (${urlError}). Please try again.`);
@@ -71,14 +64,6 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 space-y-5">
-          <AuthSocialButtons />
-
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-white/8" />
-            <span className="text-xs font-medium uppercase tracking-[0.3em] text-zinc-500">Or</span>
-            <div className="h-px flex-1 bg-white/8" />
-          </div>
-
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />

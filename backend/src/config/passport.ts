@@ -1,7 +1,6 @@
 import passport from 'passport';
 import { Strategy as JwtStrategy, ExtractJwt, StrategyOptions } from 'passport-jwt';
 import { prisma } from './db';
-import { googleStrategy } from './google-passport';
 
 export interface JwtPayload {
   sub: string;
@@ -18,8 +17,6 @@ const options: StrategyOptions = {
   jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
   secretOrKey: jwtSecret || (process.env.NODE_ENV === 'test' ? 'test-jwt-secret' : 'insecure-dev-secret-do-not-use-in-production'),
 };
-
-passport.use(googleStrategy);
 
 passport.use(
   new JwtStrategy(options, async (payload: JwtPayload, done) => {

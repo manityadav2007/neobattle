@@ -392,26 +392,129 @@ export async function updateTournament(req: AuthenticatedRequest, res: Response)
     return;
   }
 
-  if (tournament.creatorId !== req.user!.id && req.user!.role !== 'ADMIN') {
+  if (tournament.creatorId !== req.user!.id && !['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role)) {
     res.status(403).json({ success: false, message: 'Not authorized' });
     return;
   }
 
-  const { entryFee, prizePool, registrationStart, registrationEnd, startTime, ...rest } = req.body;
+  const {
+    entryFee,
+    prizePool,
+    maxParticipants,
+    format,
+    gameMode,
+    tournamentFormat,
+    perKillRate,
+    booyahPrize,
+    isFree,
+    minLevel: _minLevel,
+    registrationStart,
+    registrationEnd,
+    startTime,
+    ...rest
+  } = req.body;
+
+  const touchesPrizeMath =
+    entryFee !== undefined ||
+    prizePool !== undefined ||
+    maxParticipants !== undefined ||
+    format !== undefined ||
+    gameMode !== undefined ||
+    tournamentFormat !== undefined ||
+    perKillRate !== undefined ||
+    booyahPrize !== undefined ||
+    isFree !== undefined;
+
+  let commissionUpdate: Record<string, Decimal | number | null> = {};
+
+  if (touchesPrizeMath) {
+    const effectiveFormat = format ?? tournament.format;
+    const effectiveTournamentFormat: TournamentType =
+      tournamentFormat !== undefined ? tournamentFormat : tournament.tournamentFormat;
+
+    if (effectiveTournamentFormat === 'PER_KILL' && effectiveFormat !== 'SOLO') {
+      res.status(400).json({
+        success: false,
+        message: 'Per-Kill tournament format is only allowed for Solo tournaments',
+      });
+      return;
+    }
+
+    const effectiveEntryFeeRaw = entryFee !== undefined ? Number(entryFee) : Number(tournament.entryFee);
+    const effectiveIsFree =
+      isFree === true || !Number.isFinite(effectiveEntryFeeRaw) || effectiveEntryFeeRaw <= 0;
+    const effectiveEntryFee = effectiveIsFree ? 0 : effectiveEntryFeeRaw;
+    const effectiveMaxParticipants =
+      maxParticipants !== undefined ? Number(maxParticipants) : Number(tournament.maxParticipants);
+    const effectivePrizePool = effectiveIsFree
+      ? 0
+      : prizePool !== undefined
+        ? Number(prizePool)
+        : Number(tournament.prizePool);
+    const effectiveGameMode = gameMode ?? tournament.gameMode;
+    const isPerKill = effectiveFormat === 'SOLO' && effectiveTournamentFormat === 'PER_KILL';
+    const effectivePerKillRate =
+      perKillRate !== undefined ? Number(perKillRate) || 0 : Number(tournament.perKillRate) || 0;
+    const effectiveBooyahPrize =
+      booyahPrize !== undefined ? Number(booyahPrize) || 0 : Number(tournament.booyahPrize) || 0;
+
+    if (!effectiveIsFree) {
+      const validation = validatePrizePool(
+        effectiveEntryFee,
+        effectiveMaxParticipants,
+        effectivePrizePool,
+        effectiveGameMode,
+        {
+          isPerKill,
+          booyahPrize: effectiveBooyahPrize,
+          perKillRate: effectivePerKillRate,
+        }
+      );
+      if (!validation.valid) {
+        res.status(400).json({
+          success: false,
+          message: validation.message,
+          breakdown: validation.breakdown,
+        });
+        return;
+      }
+
+      commissionUpdate = {
+        entryFee: new Decimal(effectiveEntryFee),
+        prizePool: new Decimal(effectivePrizePool),
+        platformCommission: new Decimal(validation.breakdown.platformCommission),
+        hostCommission: new Decimal(validation.breakdown.hostCommission),
+        remainingPool: new Decimal(validation.breakdown.remainingPool),
+      };
+    } else {
+      commissionUpdate = {
+        entryFee: new Decimal(0),
+        prizePool: new Decimal(0),
+        platformCommission: new Decimal(0),
+        hostCommission: new Decimal(0),
+        remainingPool: new Decimal(0),
+      };
+    }
+  }
 
   const updated = await prisma.tournament.update({
     where: { id: req.params.id },
     data: {
       ...rest,
-      ...(entryFee !== undefined && { entryFee: new Decimal(entryFee) }),
-      ...(prizePool !== undefined && { prizePool: new Decimal(prizePool) }),
+      ...(maxParticipants !== undefined && { maxParticipants }),
+      ...(format !== undefined && { format }),
+      ...(gameMode !== undefined && { gameMode }),
+      ...(tournamentFormat !== undefined && { tournamentFormat }),
+      ...(perKillRate !== undefined && { perKillRate: perKillRate != null ? new Decimal(perKillRate) : null }),
+      ...(booyahPrize !== undefined && { booyahPrize: booyahPrize != null ? new Decimal(booyahPrize) : null }),
+      ...commissionUpdate,
       ...(registrationStart && { registrationStart: new Date(registrationStart) }),
       ...(registrationEnd && { registrationEnd: new Date(registrationEnd) }),
       ...(startTime && { startTime: new Date(startTime) }),
     },
   });
 
-  await cacheDel('tournaments:list');
+  await cacheDelPattern('tournaments:list*');
   res.json({ success: true, data: updated });
 }
 

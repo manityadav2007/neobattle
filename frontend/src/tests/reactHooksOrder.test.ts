@@ -144,26 +144,10 @@ test('React Hook Order Lifecycle - Renders without Error #310 when isApp switche
 
       // 2. AppLoginGate hooks (all unconditionally at the top)
       const [cachedTokenHint] = React.useState(false);
-      const [loadingProvider, setLoadingProvider] = React.useState(null as string | null);
-      const [emailMode, setEmailMode] = React.useState(false);
-      const [email, setEmail] = React.useState('');
-      const [password, setPassword] = React.useState('');
-      const [submitting, setSubmitting] = React.useState(false);
-      const [error, setError] = React.useState('');
 
       React.useEffect(() => {
         // Token hint sync
-      }, []);
-
-      React.useEffect(() => {
-        // Deep link listener in app mode
-        if (!isApp) return;
-      }, [isApp]);
-
-      React.useEffect(() => {
-        // Route painted notify in app mode
-        if (!isApp) return;
-      }, [isApp]);
+      }, [cachedTokenHint]);
 
       // Conditional returns ONLY after all hooks
       if (!isApp) {
