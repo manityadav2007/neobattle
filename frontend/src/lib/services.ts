@@ -150,12 +150,12 @@ export const authApi = {
     const res = await api.get<ApiResponse<{ available: boolean }>>('/auth/check-username', { params: { username } });
     return res.data;
   },
-  register: async (data: { phone: string; email: string; username: string; password: string; displayName?: string }) => {
+  register: async (data: { phone?: string; email: string; username: string; password: string; displayName?: string }) => {
     const res = await api.post<ApiResponse<{ user: User; accessToken: string; refreshToken: string }>>('/auth/register', data);
     if (res.data.data) setAuthTokens(res.data.data.accessToken, res.data.data.refreshToken);
     return res.data;
   },
-  login: async (data: { identifier?: string; email?: string; password: string }) => {
+  login: async (data: { email: string; password: string }) => {
     const res = await api.post<ApiResponse<{ user: User; accessToken: string; refreshToken: string }>>('/auth/login', data);
     if (res.data.data) setAuthTokens(res.data.data.accessToken, res.data.data.refreshToken);
     return res.data;

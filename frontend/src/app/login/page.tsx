@@ -4,14 +4,14 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { User, Lock, AlertCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle } from 'lucide-react';
 import LogoAsset from '@/components/LogoAsset';
 import { authApi } from '@/lib/services';
 import { getErrorMessage, isAuthenticated } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +41,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await authApi.login({ identifier: identifier.trim(), password });
+      await authApi.login({ email: email.trim().toLowerCase(), password });
       router.push('/dashboard');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -72,16 +72,16 @@ export default function LoginPage() {
           )}
 
           <div>
-            <label className="block text-sm font-medium text-zinc-400 mb-2">Phone Number or Email</label>
+            <label className="block text-sm font-medium text-zinc-400 mb-2">Email Address</label>
             <div className="relative">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
               <input
-                type="text"
-                autoComplete="username"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
-                placeholder="9876543210 or you@example.com"
+                placeholder="you@example.com"
                 required
               />
             </div>

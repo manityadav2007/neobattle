@@ -52,11 +52,12 @@ async function enforceSuperAdmin(
 
 export async function register(req: Request, res: Response): Promise<void> {
   const email = String(req.body.email || '').trim().toLowerCase();
-  const phone = normalizeIndianPhone(String(req.body.phone || ''));
+  const rawPhone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+  const phone = rawPhone ? normalizeIndianPhone(rawPhone) : undefined;
   const username = String(req.body.username || '').trim();
   const { password, displayName } = req.body;
 
-  if (!isValidIndianPhone(phone)) {
+  if (phone && !isValidIndianPhone(phone)) {
     res.status(400).json({
       success: false,
       message: 'Please enter a valid 10-digit Indian mobile number',
@@ -64,14 +65,22 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const orConditions: Array<{ email?: string; username?: string; phone?: string }> = [
+    { email },
+    { username },
+  ];
+  if (phone) {
+    orConditions.push({ phone });
+  }
+
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ email }, { phone }, { username }] },
+    where: { OR: orConditions },
   });
 
   if (existing) {
     let message = 'Account details are already registered';
     let field = 'form';
-    if (existing.phone === phone) {
+    if (phone && existing.phone === phone) {
       message = 'This phone number is already registered';
       field = 'phone';
     } else if (existing.email.toLowerCase() === email) {
@@ -97,7 +106,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         data: {
           uid,
           email,
-          phone,
+          ...(phone ? { phone } : {}),
           username,
           passwordHash,
           displayName: displayName || username,
@@ -147,20 +156,10 @@ export async function register(req: Request, res: Response): Promise<void> {
 }
 
 export async function login(req: Request, res: Response): Promise<void> {
-  const rawIdentifier = String(req.body.identifier ?? req.body.email ?? '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
   const { password } = req.body;
 
-  if (!rawIdentifier) {
-    res.status(400).json({ success: false, message: 'Phone number or email is required' });
-    return;
-  }
-
-  const normalizedPhone = normalizeIndianPhone(rawIdentifier);
-  const isPhoneLogin = !rawIdentifier.includes('@') && isValidIndianPhone(normalizedPhone);
-
-  let user = isPhoneLogin
-    ? await prisma.user.findUnique({ where: { phone: normalizedPhone } })
-    : await prisma.user.findUnique({ where: { email: rawIdentifier.toLowerCase() } });
+  let user = await prisma.user.findUnique({ where: { email } });
 
   if (!user || !user.isActive) {
     res.status(401).json({ success: false, message: 'Invalid credentials' });

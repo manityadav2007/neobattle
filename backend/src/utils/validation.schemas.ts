@@ -22,9 +22,14 @@ export function isValidIndianPhone(normalized: string): boolean {
 
 export const registerSchema = z.object({
   phone: z
-    .string({ message: 'Phone number is required' })
-    .transform((val) => normalizeIndianPhone(val))
-    .refine((val) => isValidIndianPhone(val), {
+    .string()
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      const trimmed = val.trim();
+      return trimmed ? normalizeIndianPhone(trimmed) : undefined;
+    })
+    .refine((val) => val === undefined || isValidIndianPhone(val), {
       message: 'Please enter a valid 10-digit Indian mobile number',
     }),
   email: z.string().trim().toLowerCase().email('Invalid email address'),
@@ -43,16 +48,10 @@ export const registerSchema = z.object({
   displayName: z.string().min(1).max(50).optional(),
 });
 
-export const loginSchema = z
-  .object({
-    identifier: z.string().trim().min(1).optional(),
-    email: z.string().trim().min(1).optional(),
-    password: z.string().min(1, 'Password is required'),
-  })
-  .refine((data) => Boolean((data.identifier || data.email)?.trim()), {
-    message: 'Phone number or email is required',
-    path: ['identifier'],
-  });
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),
