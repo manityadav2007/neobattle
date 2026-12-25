@@ -110,6 +110,7 @@ export function sanitizeUser(user: {
   username: string;
   role: UserRole;
   isVerified: boolean;
+  emailVerified?: boolean;
   gameLevel: number;
   freeFireId: string | null;
   ign: string | null;
@@ -133,6 +134,7 @@ export function sanitizeUser(user: {
     username: user.username,
     role: user.role,
     isVerified: user.isVerified,
+    emailVerified: user.emailVerified ?? false,
     gameLevel: user.gameLevel,
     freeFireId: user.freeFireId,
     ign: user.ign,

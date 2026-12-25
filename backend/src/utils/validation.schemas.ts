@@ -20,6 +20,26 @@ export function isValidIndianPhone(normalized: string): boolean {
   return INDIAN_PHONE_REGEX.test(normalized);
 }
 
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .regex(/[A-Z]/, 'Password must contain an uppercase letter')
+  .regex(/[a-z]/, 'Password must contain a lowercase letter')
+  .regex(/[0-9]/, 'Password must contain a number');
+
+export const otpPurposeSchema = z.enum(['SIGNUP', 'RESET_PASSWORD']);
+
+export const sendOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
+  purpose: otpPurposeSchema,
+});
+
+export const resetPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit code'),
+  newPassword: passwordSchema,
+});
+
 export const registerSchema = z.object({
   phone: z
     .string()
@@ -33,18 +53,14 @@ export const registerSchema = z.object({
       message: 'Please enter a valid 10-digit Indian mobile number',
     }),
   email: z.string().trim().toLowerCase().email('Invalid email address'),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit code'),
   username: z
     .string()
     .trim()
     .min(3, 'Username must be at least 3 characters')
     .max(20, 'Username must be at most 20 characters')
     .regex(/^[a-zA-Z0-9]+$/, 'Username can only contain letters and numbers (no spaces or special characters)'),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .regex(/[A-Z]/, 'Password must contain an uppercase letter')
-    .regex(/[a-z]/, 'Password must contain a lowercase letter')
-    .regex(/[0-9]/, 'Password must contain a number'),
+  password: passwordSchema,
   displayName: z.string().min(1).max(50).optional(),
 });
 

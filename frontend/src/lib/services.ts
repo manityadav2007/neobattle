@@ -10,6 +10,7 @@ export interface User {
   username: string;
   role: UserRole;
   isVerified: boolean;
+  emailVerified?: boolean;
   gameLevel: number;
   freeFireId: string | null;
   ign: string | null;
@@ -150,9 +151,17 @@ export const authApi = {
     const res = await api.get<ApiResponse<{ available: boolean }>>('/auth/check-username', { params: { username } });
     return res.data;
   },
-  register: async (data: { phone?: string; email: string; username: string; password: string; displayName?: string }) => {
+  sendOtp: async (data: { email: string; purpose: 'SIGNUP' | 'RESET_PASSWORD' }) => {
+    const res = await api.post<ApiResponse<null>>('/auth/send-otp', data);
+    return res.data;
+  },
+  register: async (data: { phone?: string; email: string; otp: string; username: string; password: string; displayName?: string }) => {
     const res = await api.post<ApiResponse<{ user: User; accessToken: string; refreshToken: string }>>('/auth/register', data);
     if (res.data.data) setAuthTokens(res.data.data.accessToken, res.data.data.refreshToken);
+    return res.data;
+  },
+  resetPassword: async (data: { email: string; otp: string; newPassword: string }) => {
+    const res = await api.post<ApiResponse<null>>('/auth/reset-password', data);
     return res.data;
   },
   login: async (data: { email: string; password: string }) => {

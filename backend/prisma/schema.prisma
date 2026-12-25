@@ -103,6 +103,7 @@ model User {
   verificationScreenshotUrl String?
   role          UserRole  @default(PLAYER)
   isVerified    Boolean   @default(false)
+  emailVerified Boolean   @default(false)
   gameLevel     Int       @default(0)
   isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
@@ -147,6 +148,18 @@ model User {
 
   @@index([email])
   @@index([username])
+}
+
+model EmailOtp {
+  id        String   @id @default(cuid())
+  email     String
+  codeHash  String
+  purpose   String   // "SIGNUP" | "RESET_PASSWORD"
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([email, purpose])
 }
 
 model RefreshToken {

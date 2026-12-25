@@ -136,7 +136,7 @@ function extractToken(req: NextRequest): string | null {
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  const publicPaths = ['/login', '/register', '/help-feedback'];
+  const publicPaths = ['/login', '/register', '/forgot-password', '/help-feedback'];
   const isPublicPath = publicPaths.some((p) => pathname.startsWith(p));
   const isAdminPath = pathname.startsWith('/admin');
   const isHostPath = pathname.startsWith('/host-dashboard');

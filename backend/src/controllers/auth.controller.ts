@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { prisma } from '../config/db';
 import {
@@ -8,11 +9,75 @@ import {
   revokeRefreshToken,
   sanitizeUser,
 } from '../utils/auth.utils';
+import { sendOtpEmail, OtpPurpose } from '../utils/mailer';
 import { isValidIndianPhone, normalizeIndianPhone } from '../utils/validation.schemas';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 
 const SUPER_ADMIN_EMAIL = (process.env.OWNER_EMAIL || process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
 const OWNER_PHONE = normalizeIndianPhone(process.env.OWNER_PHONE || '');
+
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds
+const OTP_MAX_ATTEMPTS = 5;
+
+function hashOtp(email: string, purpose: OtpPurpose, otp: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${purpose}:${email}:${otp}`)
+    .digest('hex');
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function verifyOtpCode(
+  email: string,
+  purpose: OtpPurpose,
+  otp: string
+): Promise<{ valid: boolean; otpId?: string; message?: string }> {
+  const record = await prisma.emailOtp.findFirst({
+    where: { email, purpose },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (!record) {
+    return { valid: false, message: 'No active OTP found. Please request a new code.' };
+  }
+
+  if (record.expiresAt.getTime() < Date.now()) {
+    await prisma.emailOtp.deleteMany({ where: { email, purpose } });
+    return { valid: false, message: 'OTP has expired. Please request a new code.' };
+  }
+
+  if (record.attempts >= OTP_MAX_ATTEMPTS) {
+    await prisma.emailOtp.deleteMany({ where: { email, purpose } });
+    return { valid: false, message: 'Too many invalid attempts. Please request a new OTP.' };
+  }
+
+  const expectedHash = hashOtp(email, purpose, otp);
+  if (!timingSafeEqualHex(expectedHash, record.codeHash)) {
+    const nextAttempts = record.attempts + 1;
+    if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+      await prisma.emailOtp.deleteMany({ where: { email, purpose } });
+      return { valid: false, message: 'Too many invalid attempts. Please request a new OTP.' };
+    }
+    await prisma.emailOtp.update({
+      where: { id: record.id },
+      data: { attempts: nextAttempts },
+    });
+    const remaining = OTP_MAX_ATTEMPTS - nextAttempts;
+    return {
+      valid: false,
+      message: `Invalid OTP code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+    };
+  }
+
+  return { valid: true, otpId: record.id };
+}
 
 function isConfiguredOwner(email?: string | null, phone?: string | null): boolean {
   const normEmail = (email || '').trim().toLowerCase();
@@ -50,8 +115,86 @@ async function enforceSuperAdmin(
   return currentRole;
 }
 
+export async function sendOtp(req: Request, res: Response): Promise<void> {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const purpose = req.body.purpose as OtpPurpose;
+
+  const existingUser = await prisma.user.findUnique({ where: { email } });
+
+  if (purpose === 'SIGNUP' && existingUser) {
+    res.status(409).json({
+      success: false,
+      message: 'This email is already registered',
+      field: 'email',
+    });
+    return;
+  }
+
+  if (purpose === 'RESET_PASSWORD' && !existingUser) {
+    // Generic 200 prevents email enumeration
+    res.json({
+      success: true,
+      message: 'If an account exists with this email, a reset OTP has been sent.',
+    });
+    return;
+  }
+
+  const latestOtp = await prisma.emailOtp.findFirst({
+    where: { email, purpose },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (latestOtp) {
+    const elapsed = Date.now() - latestOtp.createdAt.getTime();
+    if (elapsed < OTP_COOLDOWN_MS) {
+      const waitSeconds = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
+      res.status(429).json({
+        success: false,
+        message: `Please wait ${waitSeconds}s before requesting another OTP.`,
+        retryAfter: waitSeconds,
+      });
+      return;
+    }
+  }
+
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const codeHash = hashOtp(email, purpose, otp);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+
+  await prisma.emailOtp.deleteMany({ where: { email, purpose } });
+  const created = await prisma.emailOtp.create({
+    data: {
+      email,
+      codeHash,
+      purpose,
+      expiresAt,
+      attempts: 0,
+    },
+  });
+
+  try {
+    await sendOtpEmail(email, otp, purpose);
+  } catch (err: any) {
+    await prisma.emailOtp.deleteMany({ where: { id: created.id } }).catch(() => {});
+    res.status(502).json({
+      success: false,
+      message: err?.message || 'Failed to send OTP email. Please try again.',
+    });
+    return;
+  }
+
+  res.json({
+    success: true,
+    message:
+      purpose === 'SIGNUP'
+        ? 'Verification OTP sent to your email.'
+        : 'If an account exists with this email, a reset OTP has been sent.',
+  });
+}
+
 export async function register(req: Request, res: Response): Promise<void> {
   const email = String(req.body.email || '').trim().toLowerCase();
+  const otp = String(req.body.otp || '').trim();
   const rawPhone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
   const phone = rawPhone ? normalizeIndianPhone(rawPhone) : undefined;
   const username = String(req.body.username || '').trim();
@@ -94,6 +237,16 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const otpCheck = await verifyOtpCode(email, 'SIGNUP', otp);
+  if (!otpCheck.valid) {
+    res.status(400).json({
+      success: false,
+      message: otpCheck.message || 'Invalid or expired OTP',
+      field: 'otp',
+    });
+    return;
+  }
+
   const passwordHash = await hashPassword(password);
   const role = isConfiguredOwner(email, phone) ? 'SUPER_ADMIN' : undefined;
 
@@ -110,6 +263,7 @@ export async function register(req: Request, res: Response): Promise<void> {
           username,
           passwordHash,
           displayName: displayName || username,
+          emailVerified: true,
           role: role as any,
           wallet: { create: {} },
         },
@@ -146,12 +300,57 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  await prisma.emailOtp.deleteMany({ where: { email, purpose: 'SIGNUP' } });
+
   const tokens = await generateTokenPair(user);
 
   res.status(201).json({
     success: true,
     message: 'Registration successful',
     data: { user: sanitizeUser(user), ...tokens },
+  });
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const otp = String(req.body.otp || '').trim();
+  const newPassword = String(req.body.newPassword || '');
+
+  const otpCheck = await verifyOtpCode(email, 'RESET_PASSWORD', otp);
+  if (!otpCheck.valid) {
+    res.status(400).json({
+      success: false,
+      message: otpCheck.message || 'Invalid or expired OTP',
+      field: 'otp',
+    });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) {
+    await prisma.emailOtp.deleteMany({ where: { email, purpose: 'RESET_PASSWORD' } });
+    res.status(400).json({
+      success: false,
+      message: 'Invalid or expired OTP',
+      field: 'otp',
+    });
+    return;
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    }),
+    prisma.emailOtp.deleteMany({ where: { email, purpose: 'RESET_PASSWORD' } }),
+    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+  ]);
+
+  res.json({
+    success: true,
+    message: 'Password reset successful. Please sign in with your new password.',
   });
 }
 

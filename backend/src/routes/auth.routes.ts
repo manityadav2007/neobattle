@@ -3,13 +3,21 @@ import * as authController from '../controllers/auth.controller';
 import { validate } from '../middleware/validate';
 import { authenticate } from '../middleware/authMiddleware';
 import { authLimiter } from '../middleware/rateLimiter';
-import { registerSchema, loginSchema, refreshTokenSchema } from '../utils/validation.schemas';
+import {
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+  sendOtpSchema,
+  resetPasswordSchema,
+} from '../utils/validation.schemas';
 
 const router = Router();
 
 router.get('/check-username', authController.checkUsername);
+router.post('/send-otp', authLimiter, validate(sendOtpSchema), authController.sendOtp);
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
+router.post('/reset-password', authLimiter, validate(resetPasswordSchema), authController.resetPassword);
 router.post('/refresh', validate(refreshTokenSchema), authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', authenticate, authController.me);

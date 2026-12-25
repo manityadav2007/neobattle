@@ -11,6 +11,7 @@ import LogoAsset from '@/components/LogoAsset';
 const ALLOWED_PUBLIC_APP_ROUTES = new Set([
   '/login',
   '/register',
+  '/forgot-password',
   '/terms',
   '/privacy',
   '/refund',

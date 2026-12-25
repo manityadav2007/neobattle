@@ -5,21 +5,33 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { motion } from 'framer-motion';
-import { Mail, Lock, User, AlertCircle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, KeyRound, AlertCircle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import LogoAsset from '@/components/LogoAsset';
 import { authApi } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_REGEX = /^\d{6}$/;
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ email: '', username: '', password: '', displayName: '' });
+  const [form, setForm] = useState({ email: '', otp: '', username: '', password: '', displayName: '' });
   const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; username?: string }>({});
+  const [otpSuccess, setOtpSuccess] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; otp?: string; username?: string }>({});
   const [loading, setLoading] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpSent, setOtpSent] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
 
   useEffect(() => {
     const { username } = form;
@@ -49,15 +61,54 @@ export default function RegisterPage() {
     };
   }, [form.username]);
 
+  const handleSendOtp = async () => {
+    const normalizedEmail = form.email.trim().toLowerCase();
+    setError('');
+    setOtpSuccess('');
+    setFieldErrors((prev) => ({ ...prev, email: undefined, otp: undefined }));
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      setFieldErrors((prev) => ({ ...prev, email: 'Please enter a valid email address first' }));
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      const res = await authApi.sendOtp({ email: normalizedEmail, purpose: 'SIGNUP' });
+      setOtpSent(true);
+      setOtpCooldown(60);
+      setOtpSuccess(res.message || 'Verification OTP sent to your email.');
+    } catch (err) {
+      const message = getErrorMessage(err);
+      setError(message);
+      if (axios.isAxiosError(err)) {
+        if (err.response?.status === 409) {
+          setFieldErrors((prev) => ({ ...prev, email: message }));
+        } else if (err.response?.status === 429 && typeof err.response.data?.retryAfter === 'number') {
+          setOtpCooldown(err.response.data.retryAfter);
+        }
+      }
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setFieldErrors({});
-    setLoading(true);
 
+    const cleanedOtp = form.otp.trim();
+    if (!OTP_REGEX.test(cleanedOtp)) {
+      setFieldErrors({ otp: 'Please enter the 6-digit OTP sent to your email' });
+      return;
+    }
+
+    setLoading(true);
     try {
       await authApi.register({
         email: form.email.trim().toLowerCase(),
+        otp: cleanedOtp,
         username: form.username.trim(),
         password: form.password,
         displayName: form.displayName.trim() || undefined,
@@ -67,20 +118,26 @@ export default function RegisterPage() {
       const message = getErrorMessage(err);
       setError(message);
 
-      if (axios.isAxiosError(err) && err.response?.status === 409) {
-        const field = err.response.data?.field as string | undefined;
+      if (axios.isAxiosError(err)) {
+        const field = err.response?.data?.field as string | undefined;
         const lowerMsg = message.toLowerCase();
-        if (field === 'email' || lowerMsg.includes('email')) {
-          setFieldErrors({ email: message });
-        } else if (field === 'username' || lowerMsg.includes('username')) {
-          setFieldErrors({ username: message });
-          setUsernameStatus('taken');
+        if (err.response?.status === 409) {
+          if (field === 'email' || lowerMsg.includes('email')) {
+            setFieldErrors({ email: message });
+          } else if (field === 'username' || lowerMsg.includes('username')) {
+            setFieldErrors({ username: message });
+            setUsernameStatus('taken');
+          }
+        } else if (field === 'otp' || lowerMsg.includes('otp')) {
+          setFieldErrors({ otp: message });
         }
       }
     } finally {
       setLoading(false);
     }
   };
+
+  const isOtpValid = OTP_REGEX.test(form.otp.trim());
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
@@ -100,6 +157,13 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
+            </div>
+          )}
+
+          {otpSuccess && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-green-500/10 text-green-400 text-sm">
+              <CheckCircle className="w-4 h-4 shrink-0" />
+              {otpSuccess}
             </div>
           )}
 
@@ -149,23 +213,66 @@ export default function RegisterPage() {
 
           <div>
             <label className="block text-sm font-medium text-zinc-400 mb-2">Email</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-              <input
-                type="email"
-                autoComplete="email"
-                value={form.email}
-                onChange={(e) => {
-                  setForm({ ...form, email: e.target.value });
-                  if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
-                }}
-                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
-                placeholder="you@example.com"
-                required
-              />
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => {
+                    setForm({ ...form, email: e.target.value });
+                    if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
+                  }}
+                  className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
+                  placeholder="you@example.com"
+                  required
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSendOtp}
+                disabled={sendingOtp || otpCooldown > 0 || !form.email.trim()}
+                className="shrink-0 px-3.5 py-3 rounded-lg border border-fire-500/40 bg-fire-500/10 hover:bg-fire-500/20 text-xs font-semibold text-fire-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {sendingOtp ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : otpCooldown > 0 ? (
+                  `${otpCooldown}s`
+                ) : otpSent ? (
+                  'Resend OTP'
+                ) : (
+                  'Send OTP'
+                )}
+              </button>
             </div>
             {fieldErrors.email && (
               <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-zinc-400 mb-2">Email OTP</label>
+            <div className="relative">
+              <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={form.otp}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setForm({ ...form, otp: digits });
+                  if (fieldErrors.otp) setFieldErrors({ ...fieldErrors, otp: undefined });
+                }}
+                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white tracking-[0.25em] font-mono"
+                placeholder="6-digit code"
+                required
+              />
+            </div>
+            {fieldErrors.otp && (
+              <p className="mt-1 text-xs text-red-400">{fieldErrors.otp}</p>
             )}
           </div>
 
@@ -187,7 +294,7 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={loading || usernameStatus !== 'available'}
+            disabled={loading || usernameStatus !== 'available' || !isOtpValid}
             className="btn-fire w-full py-3 rounded-lg font-semibold text-white disabled:opacity-50"
           >
             {loading ? 'Creating account...' : 'Create Account'}
