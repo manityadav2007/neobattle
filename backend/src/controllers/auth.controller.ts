@@ -8,9 +8,19 @@ import {
   revokeRefreshToken,
   sanitizeUser,
 } from '../utils/auth.utils';
+import { isValidIndianPhone, normalizeIndianPhone } from '../utils/validation.schemas';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 
 const SUPER_ADMIN_EMAIL = (process.env.OWNER_EMAIL || process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+const OWNER_PHONE = normalizeIndianPhone(process.env.OWNER_PHONE || '');
+
+function isConfiguredOwner(email?: string | null, phone?: string | null): boolean {
+  const normEmail = (email || '').trim().toLowerCase();
+  const normPhone = phone ? normalizeIndianPhone(phone) : '';
+  const matchesEmail = Boolean(SUPER_ADMIN_EMAIL) && Boolean(normEmail) && normEmail === SUPER_ADMIN_EMAIL;
+  const matchesPhone = isValidIndianPhone(OWNER_PHONE) && isValidIndianPhone(normPhone) && normPhone === OWNER_PHONE;
+  return matchesEmail || matchesPhone;
+}
 
 async function getNextUserUid(): Promise<string> {
   const rows = await prisma.$queryRaw<Array<{ max_num: number | bigint | null }>>`
@@ -24,8 +34,13 @@ async function getNextUserUid(): Promise<string> {
   return `FA-${safeBase + 1}`;
 }
 
-async function enforceSuperAdmin(userId: string, email: string, currentRole: string): Promise<string> {
-  if (SUPER_ADMIN_EMAIL && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL && currentRole !== 'SUPER_ADMIN') {
+async function enforceSuperAdmin(
+  userId: string,
+  email: string,
+  phone: string | null | undefined,
+  currentRole: string
+): Promise<string> {
+  if (isConfiguredOwner(email, phone) && currentRole !== 'SUPER_ADMIN') {
     await prisma.user.update({
       where: { id: userId },
       data: { role: 'SUPER_ADMIN' },
@@ -36,25 +51,42 @@ async function enforceSuperAdmin(userId: string, email: string, currentRole: str
 }
 
 export async function register(req: Request, res: Response): Promise<void> {
-  const { email, username, password, displayName } = req.body;
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const phone = normalizeIndianPhone(String(req.body.phone || ''));
+  const username = String(req.body.username || '').trim();
+  const { password, displayName } = req.body;
 
-  const existing = await prisma.user.findFirst({
-    where: { OR: [{ email }, { username }] },
-  });
-
-  if (existing) {
-    res.status(409).json({
+  if (!isValidIndianPhone(phone)) {
+    res.status(400).json({
       success: false,
-      message: existing.email === email ? 'Email already registered' : 'Username taken',
+      message: 'Please enter a valid 10-digit Indian mobile number',
     });
     return;
   }
 
+  const existing = await prisma.user.findFirst({
+    where: { OR: [{ email }, { phone }, { username }] },
+  });
+
+  if (existing) {
+    let message = 'Account details are already registered';
+    let field = 'form';
+    if (existing.phone === phone) {
+      message = 'This phone number is already registered';
+      field = 'phone';
+    } else if (existing.email.toLowerCase() === email) {
+      message = 'This email is already registered';
+      field = 'email';
+    } else if (existing.username === username) {
+      message = 'This username is already taken';
+      field = 'username';
+    }
+    res.status(409).json({ success: false, message, field });
+    return;
+  }
+
   const passwordHash = await hashPassword(password);
-  const role =
-    SUPER_ADMIN_EMAIL && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL
-      ? 'SUPER_ADMIN'
-      : undefined;
+  const role = isConfiguredOwner(email, phone) ? 'SUPER_ADMIN' : undefined;
 
   let user;
   const MAX_UID_RETRIES = 5;
@@ -65,6 +97,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         data: {
           uid,
           email,
+          phone,
           username,
           passwordHash,
           displayName: displayName || username,
@@ -81,12 +114,19 @@ export async function register(req: Request, res: Response): Promise<void> {
       if (isUidCollision && attempt < MAX_UID_RETRIES - 1) {
         continue;
       }
-      if (err?.code === 'P2002' && (target.includes('email') || target.includes('username'))) {
-        res.status(409).json({
-          success: false,
-          message: target.includes('email') ? 'Email already registered' : 'Username taken',
-        });
-        return;
+      if (err?.code === 'P2002') {
+        if (target.includes('phone')) {
+          res.status(409).json({ success: false, message: 'This phone number is already registered', field: 'phone' });
+          return;
+        }
+        if (target.includes('email')) {
+          res.status(409).json({ success: false, message: 'This email is already registered', field: 'email' });
+          return;
+        }
+        if (target.includes('username')) {
+          res.status(409).json({ success: false, message: 'This username is already taken', field: 'username' });
+          return;
+        }
       }
       throw err;
     }
@@ -107,9 +147,20 @@ export async function register(req: Request, res: Response): Promise<void> {
 }
 
 export async function login(req: Request, res: Response): Promise<void> {
-  const { email, password } = req.body;
+  const rawIdentifier = String(req.body.identifier ?? req.body.email ?? '').trim();
+  const { password } = req.body;
 
-  let user = await prisma.user.findUnique({ where: { email } });
+  if (!rawIdentifier) {
+    res.status(400).json({ success: false, message: 'Phone number or email is required' });
+    return;
+  }
+
+  const normalizedPhone = normalizeIndianPhone(rawIdentifier);
+  const isPhoneLogin = !rawIdentifier.includes('@') && isValidIndianPhone(normalizedPhone);
+
+  let user = isPhoneLogin
+    ? await prisma.user.findUnique({ where: { phone: normalizedPhone } })
+    : await prisma.user.findUnique({ where: { email: rawIdentifier.toLowerCase() } });
 
   if (!user || !user.isActive) {
     res.status(401).json({ success: false, message: 'Invalid credentials' });
@@ -122,10 +173,13 @@ export async function login(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const updatedRole = await enforceSuperAdmin(user.id, user.email, user.role);
+  const updatedRole = await enforceSuperAdmin(user.id, user.email, user.phone, user.role);
   if (updatedRole !== user.role) {
     user = await prisma.user.findUnique({ where: { id: user.id } });
-    if (!user) { res.status(500).json({ success: false, message: 'Server error' }); return; }
+    if (!user) {
+      res.status(500).json({ success: false, message: 'Server error' });
+      return;
+    }
   }
 
   const tokens = await generateTokenPair(user);
@@ -177,13 +231,16 @@ export async function me(req: AuthenticatedRequest, res: Response): Promise<void
     return;
   }
 
-  const updatedRole = await enforceSuperAdmin(user.id, user.email, user.role);
+  const updatedRole = await enforceSuperAdmin(user.id, user.email, user.phone, user.role);
   if (updatedRole !== user.role) {
     user = await prisma.user.findUnique({
       where: { id: user.id },
       include: { wallet: true },
     });
-    if (!user) { res.status(500).json({ success: false, message: 'Server error' }); return; }
+    if (!user) {
+      res.status(500).json({ success: false, message: 'Server error' });
+      return;
+    }
   }
 
   res.json({

@@ -7,6 +7,12 @@ const OWNER_EMAIL = (
   ''
 ).trim().toLowerCase();
 
+const OWNER_PHONE = (
+  process.env.OWNER_PHONE ||
+  process.env.NEXT_PUBLIC_OWNER_PHONE ||
+  ''
+).replace(/[\s\-()]/g, '').replace(/^\+91/, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const HOST_ACCESS_ROLES = ['HOST', 'SUPER_ADMIN', 'ADMIN'];
 
@@ -20,7 +26,16 @@ function normalizeEmail(email?: string | null): string {
   return String(email).trim().toLowerCase();
 }
 
-function parseJwtPayload(token: string): { sub?: string; email?: string; role?: string; exp?: number } | null {
+function normalizePhone(phone?: string | null): string {
+  if (!phone) return '';
+  return String(phone)
+    .replace(/[\s\-()]/g, '')
+    .replace(/^\+91/, '')
+    .replace(/^91(?=\d{10}$)/, '')
+    .replace(/^0(?=\d{10}$)/, '');
+}
+
+function parseJwtPayload(token: string): { sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -71,20 +86,25 @@ async function verifyJwt(token: string, secret: string): Promise<{ sub?: string;
   }
 }
 
-function isOwner(role: string | null, email: string | null): boolean {
+function isOwner(role: string | null, email: string | null, phone?: string | null): boolean {
   const normRole = normalizeRole(role);
   const normEmail = normalizeEmail(email);
-  return normRole === 'SUPER_ADMIN' || (Boolean(OWNER_EMAIL) && Boolean(normEmail) && normEmail === OWNER_EMAIL);
+  const normPhone = normalizePhone(phone);
+  return (
+    normRole === 'SUPER_ADMIN' ||
+    (Boolean(OWNER_EMAIL) && Boolean(normEmail) && normEmail === OWNER_EMAIL) ||
+    (Boolean(OWNER_PHONE) && Boolean(normPhone) && normPhone === OWNER_PHONE)
+  );
 }
 
-function isSuperAdmin(role: string | null, email: string | null): boolean {
+function isSuperAdmin(role: string | null, email: string | null, phone?: string | null): boolean {
   const normRole = normalizeRole(role);
-  return ADMIN_ROLES.includes(normRole) || isOwner(role, email);
+  return ADMIN_ROLES.includes(normRole) || isOwner(role, email, phone);
 }
 
-function isHostOrSuper(role: string | null, email: string | null): boolean {
+function isHostOrSuper(role: string | null, email: string | null, phone?: string | null): boolean {
   const normRole = normalizeRole(role);
-  return HOST_ACCESS_ROLES.includes(normRole) || isOwner(role, email);
+  return HOST_ACCESS_ROLES.includes(normRole) || isOwner(role, email, phone);
 }
 
 function extractToken(req: NextRequest): string | null {
@@ -132,7 +152,7 @@ export async function middleware(req: NextRequest) {
   }
 
   const jwtSecret = (process.env.JWT_SECRET || process.env.NEXT_PUBLIC_JWT_SECRET || '').trim();
-  let payload: { sub?: string; email?: string; role?: string; exp?: number } | null = null;
+  let payload: { sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null = null;
 
   if (jwtSecret) {
     payload = await verifyJwt(token, jwtSecret);
@@ -153,16 +173,17 @@ export async function middleware(req: NextRequest) {
 
   const role = payload.role || null;
   const email = payload.email || null;
+  const phone = payload.phone || null;
 
   if (isAdminPath) {
-    if (!isSuperAdmin(role, email)) {
+    if (!isSuperAdmin(role, email, phone)) {
       return NextResponse.redirect(new URL('/dashboard', req.url));
     }
     return NextResponse.next();
   }
 
   if (isHostPath) {
-    if (!isHostOrSuper(role, email)) {
+    if (!isHostOrSuper(role, email, phone)) {
       return NextResponse.redirect(new URL('/dashboard', req.url));
     }
     return NextResponse.next();

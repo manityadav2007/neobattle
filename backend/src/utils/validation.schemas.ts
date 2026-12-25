@@ -1,9 +1,36 @@
 import { z } from 'zod';
 
+const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
+
+export function normalizeIndianPhone(input: string): string {
+  const cleaned = String(input || '').replace(/[\s\-()]/g, '');
+  if (cleaned.startsWith('+91')) {
+    return cleaned.slice(3);
+  }
+  if (cleaned.length === 12 && cleaned.startsWith('91')) {
+    return cleaned.slice(2);
+  }
+  if (cleaned.length === 11 && cleaned.startsWith('0')) {
+    return cleaned.slice(1);
+  }
+  return cleaned;
+}
+
+export function isValidIndianPhone(normalized: string): boolean {
+  return INDIAN_PHONE_REGEX.test(normalized);
+}
+
 export const registerSchema = z.object({
-  email: z.string().email('Invalid email address'),
+  phone: z
+    .string({ message: 'Phone number is required' })
+    .transform((val) => normalizeIndianPhone(val))
+    .refine((val) => isValidIndianPhone(val), {
+      message: 'Please enter a valid 10-digit Indian mobile number',
+    }),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
   username: z
     .string()
+    .trim()
     .min(3, 'Username must be at least 3 characters')
     .max(20, 'Username must be at most 20 characters')
     .regex(/^[a-zA-Z0-9]+$/, 'Username can only contain letters and numbers (no spaces or special characters)'),
@@ -16,10 +43,16 @@ export const registerSchema = z.object({
   displayName: z.string().min(1).max(50).optional(),
 });
 
-export const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1, 'Password is required'),
-});
+export const loginSchema = z
+  .object({
+    identifier: z.string().trim().min(1).optional(),
+    email: z.string().trim().min(1).optional(),
+    password: z.string().min(1, 'Password is required'),
+  })
+  .refine((data) => Boolean((data.identifier || data.email)?.trim()), {
+    message: 'Phone number or email is required',
+    path: ['identifier'],
+  });
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),

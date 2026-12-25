@@ -26,6 +26,7 @@ passport.use(
         select: {
           id: true,
           email: true,
+          phone: true,
           username: true,
           role: true,
           isActive: true,

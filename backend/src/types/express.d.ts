@@ -5,6 +5,7 @@ declare global {
     interface User {
       id: string;
       email: string;
+      phone?: string | null;
       username: string;
       role: UserRole;
       isActive: boolean;

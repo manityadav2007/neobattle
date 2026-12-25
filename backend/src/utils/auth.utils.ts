@@ -106,6 +106,7 @@ export function sanitizeUser(user: {
   id: string;
   uid: string;
   email: string;
+  phone?: string | null;
   username: string;
   role: UserRole;
   isVerified: boolean;
@@ -128,6 +129,7 @@ export function sanitizeUser(user: {
     id: user.id,
     uid: user.uid,
     email: user.email,
+    phone: user.phone ?? null,
     username: user.username,
     role: user.role,
     isVerified: user.isVerified,

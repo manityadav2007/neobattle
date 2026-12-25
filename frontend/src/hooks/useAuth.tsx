@@ -165,9 +165,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const ownerEmail = (process.env.NEXT_PUBLIC_OWNER_EMAIL || '').trim().toLowerCase();
+  const ownerPhone = (process.env.NEXT_PUBLIC_OWNER_PHONE || '')
+    .replace(/[\s\-()]/g, '')
+    .replace(/^\+91/, '')
+    .replace(/^91(?=\d{10}$)/, '')
+    .replace(/^0(?=\d{10}$)/, '');
   const userEmail = (user?.email || '').trim().toLowerCase();
+  const userPhone = (user?.phone || '')
+    .replace(/[\s\-()]/g, '')
+    .replace(/^\+91/, '')
+    .replace(/^91(?=\d{10}$)/, '')
+    .replace(/^0(?=\d{10}$)/, '');
   const userRole = (user?.role || '').trim().toUpperCase();
-  const isOwner = Boolean(ownerEmail) && Boolean(userEmail) && userEmail === ownerEmail;
+  const isOwner =
+    (Boolean(ownerEmail) && Boolean(userEmail) && userEmail === ownerEmail) ||
+    (Boolean(ownerPhone) && Boolean(userPhone) && userPhone === ownerPhone);
   const isSuperAdmin = userRole === 'SUPER_ADMIN' || isOwner;
   const isAdmin = userRole === 'ADMIN' || userRole === 'MODERATOR' || isSuperAdmin;
   const isHost = userRole === 'HOST';

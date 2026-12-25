@@ -3,18 +3,29 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import axios from 'axios';
 import { motion } from 'framer-motion';
-import { Mail, Lock, User, AlertCircle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, Phone, AlertCircle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import LogoAsset from '@/components/LogoAsset';
 import { authApi } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9]+$/;
+const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
+
+function normalizePhoneInput(raw: string): string {
+  const cleaned = raw.replace(/[\s\-()]/g, '');
+  if (cleaned.startsWith('+91')) return cleaned.slice(3);
+  if (cleaned.length === 12 && cleaned.startsWith('91')) return cleaned.slice(2);
+  if (cleaned.length === 11 && cleaned.startsWith('0')) return cleaned.slice(1);
+  return cleaned;
+}
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ email: '', username: '', password: '', displayName: '' });
+  const [form, setForm] = useState({ phone: '', email: '', username: '', password: '', displayName: '' });
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ phone?: string; email?: string; username?: string }>({});
   const [loading, setLoading] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -47,16 +58,46 @@ export default function RegisterPage() {
     };
   }, [form.username]);
 
+  const normalizedPhone = normalizePhoneInput(form.phone);
+  const isPhoneValid = INDIAN_PHONE_REGEX.test(normalizedPhone);
+  const showPhoneFormatError = form.phone.trim().length > 0 && !isPhoneValid;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
+    setFieldErrors({});
 
+    if (!isPhoneValid) {
+      setFieldErrors({ phone: 'Please enter a valid 10-digit Indian mobile number' });
+      return;
+    }
+
+    setLoading(true);
     try {
-      await authApi.register({ displayName: form.displayName, username: form.username, email: form.email, password: form.password });
+      await authApi.register({
+        phone: normalizedPhone,
+        email: form.email.trim().toLowerCase(),
+        username: form.username.trim(),
+        password: form.password,
+        displayName: form.displayName.trim() || undefined,
+      });
       router.push('/dashboard');
     } catch (err) {
-      setError(getErrorMessage(err));
+      const message = getErrorMessage(err);
+      setError(message);
+
+      if (axios.isAxiosError(err) && err.response?.status === 409) {
+        const field = err.response.data?.field as string | undefined;
+        const lowerMsg = message.toLowerCase();
+        if (field === 'phone' || lowerMsg.includes('phone')) {
+          setFieldErrors({ phone: message });
+        } else if (field === 'email' || lowerMsg.includes('email')) {
+          setFieldErrors({ email: message });
+        } else if (field === 'username' || lowerMsg.includes('username')) {
+          setFieldErrors({ username: message });
+          setUsernameStatus('taken');
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -104,7 +145,10 @@ export default function RegisterPage() {
               <input
                 type="text"
                 value={form.username}
-                onChange={(e) => setForm({ ...form, username: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, username: e.target.value });
+                  if (fieldErrors.username) setFieldErrors({ ...fieldErrors, username: undefined });
+                }}
                 className="input-field w-full pl-10 pr-10 py-3 rounded-lg text-white"
                 placeholder="alphanumeric username"
                 required
@@ -119,8 +163,35 @@ export default function RegisterPage() {
             {usernameStatus === 'invalid' && (
               <p className="mt-1 text-xs text-red-400">Letters and numbers only, 3-20 characters</p>
             )}
-            {usernameStatus === 'taken' && (
-              <p className="mt-1 text-xs text-red-400">Username already taken</p>
+            {(usernameStatus === 'taken' || fieldErrors.username) && (
+              <p className="mt-1 text-xs text-red-400">{fieldErrors.username || 'This username is already taken'}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-zinc-400 mb-2">Phone Number</label>
+            <div className="relative">
+              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+              <input
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={14}
+                value={form.phone}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^\d+\s\-()]/g, '');
+                  setForm({ ...form, phone: cleaned });
+                  if (fieldErrors.phone) setFieldErrors({ ...fieldErrors, phone: undefined });
+                }}
+                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
+                placeholder="10-digit mobile number"
+                required
+              />
+            </div>
+            {(showPhoneFormatError || fieldErrors.phone) && (
+              <p className="mt-1 text-xs text-red-400">
+                {fieldErrors.phone || 'Please enter a valid 10-digit Indian mobile number'}
+              </p>
             )}
           </div>
 
@@ -130,13 +201,20 @@ export default function RegisterPage() {
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
               <input
                 type="email"
+                autoComplete="email"
                 value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, email: e.target.value });
+                  if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
+                }}
                 className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
                 placeholder="you@example.com"
                 required
               />
             </div>
+            {fieldErrors.email && (
+              <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>
+            )}
           </div>
 
           <div>
@@ -145,6 +223,7 @@ export default function RegisterPage() {
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
               <input
                 type="password"
+                autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
@@ -156,7 +235,7 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={loading || usernameStatus !== 'available'}
+            disabled={loading || usernameStatus !== 'available' || !isPhoneValid}
             className="btn-fire w-full py-3 rounded-lg font-semibold text-white disabled:opacity-50"
           >
             {loading ? 'Creating account...' : 'Create Account'}

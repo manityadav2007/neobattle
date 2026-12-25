@@ -1,5 +1,6 @@
 import { RequestHandler } from 'express';
 import { UserRole } from '@prisma/client';
+import { isValidIndianPhone, normalizeIndianPhone } from '../utils/validation.schemas';
 
 const SUPER_ROLES: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MODERATOR];
 const SUPER_ONLY: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.ADMIN];
@@ -61,6 +62,7 @@ export const hostOrSuper: RequestHandler = (req, res, next): void => {
 };
 
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+const OWNER_PHONE = normalizeIndianPhone(process.env.OWNER_PHONE || '');
 
 export const ownerOnly: RequestHandler = (req, res, next): void => {
   if (!req.user) {
@@ -69,7 +71,11 @@ export const ownerOnly: RequestHandler = (req, res, next): void => {
   }
 
   const isOwnerEmail = Boolean(OWNER_EMAIL) && req.user.email.trim().toLowerCase() === OWNER_EMAIL;
-  if (req.user.role !== UserRole.SUPER_ADMIN && !isOwnerEmail) {
+  const userPhone = req.user.phone ? normalizeIndianPhone(req.user.phone) : '';
+  const isOwnerPhone =
+    isValidIndianPhone(OWNER_PHONE) && isValidIndianPhone(userPhone) && userPhone === OWNER_PHONE;
+
+  if (req.user.role !== UserRole.SUPER_ADMIN && !isOwnerEmail && !isOwnerPhone) {
     res.status(403).json({ success: false, message: 'Owner access required' });
     return;
   }
