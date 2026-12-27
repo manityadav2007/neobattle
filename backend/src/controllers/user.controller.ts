@@ -57,12 +57,37 @@ export async function updateProfile(req: AuthenticatedRequest, res: Response): P
       }
     }
 
-    if (freeFireId) {
-      const existing = await prisma.user.findUnique({ where: { freeFireId } });
-      if (existing && existing.id !== req.user!.id) {
-        console.log('[User] FreeFire ID already linked:', freeFireId);
-        res.status(409).json({ success: false, message: 'Free Fire ID already linked' });
+    if (freeFireId !== undefined) {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { freeFireId: true, freeFireUid: true, isVerified: true },
+      });
+      const trimmedFfId = typeof freeFireId === 'string' ? freeFireId.trim() : '';
+      const currentLinked = currentUser?.freeFireUid || currentUser?.freeFireId;
+      if (currentUser?.isVerified && currentLinked && trimmedFfId !== currentLinked) {
+        res.status(403).json({
+          success: false,
+          message: 'Your Free Fire UID is already verified and locked. Please contact an admin to change it.',
+        });
         return;
+      }
+
+      if (trimmedFfId) {
+        const existing = await prisma.user.findFirst({
+          where: {
+            OR: [{ freeFireId: trimmedFfId }, { freeFireUid: trimmedFfId }],
+            NOT: { id: req.user!.id },
+          },
+          select: { id: true },
+        });
+        if (existing) {
+          console.log('[User] FreeFire UID already linked:', trimmedFfId);
+          res.status(409).json({
+            success: false,
+            message: 'This Free Fire UID is already linked to another account',
+          });
+          return;
+        }
       }
     }
 

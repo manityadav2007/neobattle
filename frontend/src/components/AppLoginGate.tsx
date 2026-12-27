@@ -113,15 +113,16 @@ export default function AppLoginGate({ children }: { children: ReactNode }) {
       </div>
 
       {/* Footer legal policies notice */}
-      <div className="relative z-10 pt-4 text-center text-[11px] text-zinc-500">
+      <div className="relative z-10 pt-6 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] text-center text-xs text-zinc-200 leading-relaxed">
         By continuing, you agree to our{' '}
-        <Link href="/terms" className="underline hover:text-zinc-300">
+        <Link href="/terms" className="text-white font-semibold underline underline-offset-2 hover:text-fire-300 transition-colors">
           Terms
         </Link>{' '}
         &amp;{' '}
-        <Link href="/privacy" className="underline hover:text-zinc-300">
+        <Link href="/privacy" className="text-white font-semibold underline underline-offset-2 hover:text-fire-300 transition-colors">
           Privacy Policy
         </Link>
+        .
       </div>
     </div>
   );

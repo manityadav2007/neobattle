@@ -115,9 +115,22 @@ async function enforceSuperAdmin(
   return currentRole;
 }
 
-export async function sendOtp(req: Request, res: Response): Promise<void> {
+export async function sendOtp(req: AuthenticatedRequest, res: Response): Promise<void> {
   const email = String(req.body.email || '').trim().toLowerCase();
   const purpose = req.body.purpose as OtpPurpose;
+
+  // Logged-in users requesting a password reset OTP can only send it to their own registered email
+  if (purpose === 'RESET_PASSWORD' && req.user?.email) {
+    const authEmail = req.user.email.trim().toLowerCase();
+    if (email !== authEmail) {
+      res.status(403).json({
+        success: false,
+        message: 'You can only send a password reset OTP to your own registered email address.',
+        field: 'email',
+      });
+      return;
+    }
+  }
 
   const existingUser = await prisma.user.findUnique({ where: { email } });
 
@@ -311,10 +324,20 @@ export async function register(req: Request, res: Response): Promise<void> {
   });
 }
 
-export async function resetPassword(req: Request, res: Response): Promise<void> {
+export async function resetPassword(req: AuthenticatedRequest, res: Response): Promise<void> {
   const email = String(req.body.email || '').trim().toLowerCase();
   const otp = String(req.body.otp || '').trim();
   const newPassword = String(req.body.newPassword || '');
+
+  // Logged-in users can only reset the password for their own registered email
+  if (req.user?.email && email !== req.user.email.trim().toLowerCase()) {
+    res.status(403).json({
+      success: false,
+      message: 'You can only reset the password for your own registered email address.',
+      field: 'email',
+    });
+    return;
+  }
 
   const otpCheck = await verifyOtpCode(email, 'RESET_PASSWORD', otp);
   if (!otpCheck.valid) {

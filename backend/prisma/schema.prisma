@@ -113,7 +113,7 @@ model User {
   notifyResults     Boolean @default(true)
   notifyAlerts      Boolean @default(true)
   pushNotificationsEnabled Boolean @default(true)
-  freeFireUid       String?
+  freeFireUid       String?  @unique
   freeFireRegion    String?  @default("IND")
   inGameNickname    String?
   inGameLevel       Int?

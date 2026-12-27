@@ -40,15 +40,32 @@ export async function linkFreeFireId(req: AuthenticatedRequest, res: Response): 
   const trimmedUid = uid.trim();
   const region = 'IND';
 
-  // Check if UID is already linked to a different account
+  // Check if THIS user already has a verified Free Fire UID (require admin to change)
+  const currentUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { freeFireUid: true, freeFireId: true, isVerified: true },
+  });
+  if (currentUser?.isVerified && (currentUser.freeFireUid || currentUser.freeFireId)) {
+    res.status(403).json({
+      success: false,
+      message: 'Your Free Fire UID is already verified and locked. Please contact an admin to change it.',
+    });
+    return;
+  }
+
+  // Check if UID is already linked to a different account (check both freeFireUid and freeFireId)
   const existingUser = await prisma.user.findFirst({
     where: {
-      freeFireUid: trimmedUid,
+      OR: [{ freeFireUid: trimmedUid }, { freeFireId: trimmedUid }],
       NOT: { id: userId },
     },
+    select: { id: true },
   });
   if (existingUser) {
-    res.status(409).json({ success: false, message: 'This Free Fire ID is already linked to another account' });
+    res.status(409).json({
+      success: false,
+      message: 'This Free Fire UID is already linked to another account',
+    });
     return;
   }
 
@@ -62,29 +79,41 @@ export async function linkFreeFireId(req: AuthenticatedRequest, res: Response): 
   }
 
   const now = new Date();
-  const updatedUser = await prisma.user.update({
-    where: { id: userId },
-    data: {
-      freeFireId: trimmedUid,
-      freeFireUid: trimmedUid,
-      freeFireRegion: 'IND',
-      inGameNickname: playerInfo.nickname,
-      ign: playerInfo.nickname,
-      inGameLevel: playerInfo.level,
-      gameLevel: playerInfo.level,
-      isVerified: true,
-      lastSyncedAt: now,
-    },
-    select: {
-      freeFireUid: true,
-      freeFireRegion: true,
-      inGameNickname: true,
-      inGameLevel: true,
-      isVerified: true,
-      lastSyncedAt: true,
-      refreshCountToday: true,
-    },
-  });
+  let updatedUser;
+  try {
+    updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        freeFireId: trimmedUid,
+        freeFireUid: trimmedUid,
+        freeFireRegion: 'IND',
+        inGameNickname: playerInfo.nickname,
+        ign: playerInfo.nickname,
+        inGameLevel: playerInfo.level,
+        gameLevel: playerInfo.level,
+        isVerified: true,
+        lastSyncedAt: now,
+      },
+      select: {
+        freeFireUid: true,
+        freeFireRegion: true,
+        inGameNickname: true,
+        inGameLevel: true,
+        isVerified: true,
+        lastSyncedAt: true,
+        refreshCountToday: true,
+      },
+    });
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      res.status(409).json({
+        success: false,
+        message: 'This Free Fire UID is already linked to another account',
+      });
+      return;
+    }
+    throw err;
+  }
 
   res.json({
     success: true,

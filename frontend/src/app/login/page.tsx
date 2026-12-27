@@ -116,7 +116,14 @@ export default function LoginPage() {
               </button>
             </div>
             <div className="mt-2 flex justify-end">
-              <Link href="/forgot-password" className="text-xs text-fire-400 hover:text-fire-300 font-medium">
+              <Link
+                href={
+                  email.trim()
+                    ? `/forgot-password?email=${encodeURIComponent(email.trim().toLowerCase())}`
+                    : '/forgot-password'
+                }
+                className="text-xs text-fire-400 hover:text-fire-300 font-medium"
+              >
                 Forgot password?
               </Link>
             </div>

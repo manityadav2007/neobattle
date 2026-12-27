@@ -3,9 +3,14 @@
 import { usePathname } from 'next/navigation';
 import BackButton from './BackButton';
 
-function getParentPath(pathname: string): { href: string; label: string } | null {
+function getParentPath(pathname: string): { href: string; label: string; useHistoryBack?: boolean } | null {
   // No back button on landing page or main app Home/Dashboard screen (/arena)
   if (pathname === '/' || pathname === '/arena' || pathname === '/arena/') return null;
+
+  // Auth pages → navigate back in history with fallback to /
+  if (pathname === '/login' || pathname === '/register' || pathname === '/forgot-password') {
+    return { href: '/', label: 'Back', useHistoryBack: true };
+  }
 
   // Admin home → player dashboard
   if (pathname === '/admin') return { href: '/dashboard', label: 'Dashboard' };
@@ -34,7 +39,7 @@ export default function GlobalBackButton() {
 
   return (
     <div className="global-back-wrapper max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
-      <BackButton href={parent.href} label={parent.label} />
+      <BackButton href={parent.href} label={parent.label} useHistoryBack={parent.useHistoryBack} />
     </div>
   );
 }
