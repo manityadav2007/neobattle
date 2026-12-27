@@ -4,7 +4,8 @@ import { usePathname } from 'next/navigation';
 import BackButton from './BackButton';
 
 function getParentPath(pathname: string): { href: string; label: string } | null {
-  if (pathname === '/') return null;
+  // No back button on landing page or main app Home/Dashboard screen (/arena)
+  if (pathname === '/' || pathname === '/arena' || pathname === '/arena/') return null;
 
   // Admin home → player dashboard
   if (pathname === '/admin') return { href: '/dashboard', label: 'Dashboard' };
@@ -32,7 +33,7 @@ export default function GlobalBackButton() {
   if (!parent) return null;
 
   return (
-    <div className="global-back-wrapper max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+    <div className="global-back-wrapper max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
       <BackButton href={parent.href} label={parent.label} />
     </div>
   );

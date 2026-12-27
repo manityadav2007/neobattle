@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogIn, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useIsApp } from '@/hooks/useIsApp';
 import LogoAsset from '@/components/LogoAsset';
@@ -97,10 +97,9 @@ export default function AppLoginGate({ children }: { children: ReactNode }) {
         <div className="mt-6 w-full space-y-3">
           <Link
             href="/login"
-            className="w-full btn-fire flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-xl text-sm font-bold text-white transition-all active:scale-[0.985]"
+            className="w-full btn-fire flex items-center justify-center py-3.5 px-4 rounded-xl text-sm font-bold text-white transition-all active:scale-[0.985]"
           >
-            <LogIn className="w-4 h-4" />
-            <span>Sign In</span>
+            Sign In
           </Link>
 
           <Link

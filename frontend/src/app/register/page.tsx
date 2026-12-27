@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { motion } from 'framer-motion';
-import { Mail, Lock, User, KeyRound, AlertCircle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, KeyRound, AlertCircle, CheckCircle, XCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import LogoAsset from '@/components/LogoAsset';
 import { authApi } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
@@ -17,6 +17,7 @@ const OTP_REGEX = /^\d{6}$/;
 export default function RegisterPage() {
   const router = useRouter();
   const [form, setForm] = useState({ email: '', otp: '', username: '', password: '', displayName: '' });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [otpSuccess, setOtpSuccess] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; otp?: string; username?: string }>({});
@@ -140,19 +141,19 @@ export default function RegisterPage() {
   const isOtpValid = OTP_REGEX.test(form.otp.trim());
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+    <div className="flex items-start justify-center px-4 pt-4 pb-10 sm:pt-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
-        <div className="text-center mb-8">
-          <LogoAsset className="h-10 w-auto mx-auto mb-4" />
+        <div className="text-center mb-6">
+          <LogoAsset className="h-10 w-auto mx-auto mb-3" />
           <h1 className="text-2xl font-display font-bold text-white">Join the Arena</h1>
-          <p className="text-zinc-400 mt-2">Create your NEOBATTLE warrior account</p>
+          <p className="text-zinc-400 mt-1.5 text-sm">Create your NEOBATTLE warrior account</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 space-y-5">
+        <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -281,14 +282,22 @@ export default function RegisterPage() {
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
+                className="input-field w-full pl-10 pr-11 py-3 rounded-lg text-white"
                 placeholder="Min 8 chars, upper, lower, number"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 

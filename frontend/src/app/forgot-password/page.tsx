@@ -89,23 +89,23 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+    <div className="flex items-start justify-center px-4 pt-4 pb-10 sm:pt-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
-        <div className="text-center mb-8">
-          <LogoAsset className="h-10 w-auto mx-auto mb-4" />
+        <div className="text-center mb-6">
+          <LogoAsset className="h-10 w-auto mx-auto mb-3" />
           <h1 className="text-2xl font-display font-bold text-white">Reset Password</h1>
-          <p className="text-zinc-400 mt-2">
+          <p className="text-zinc-400 mt-1.5 text-sm">
             {step === 1
               ? 'Enter your email to receive a 6-digit reset OTP'
               : 'Enter the OTP sent to your email and your new password'}
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-8 space-y-5">
+        <div className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />

@@ -269,13 +269,17 @@ html.app-mode .site-navbar {
   padding-top: env(safe-area-inset-top, 0px) !important;
 }
 
-html.app-mode main {
+html.app-mode main[data-has-navbar="true"] {
   padding-top: calc(4rem + env(safe-area-inset-top, 0px)) !important;
+}
+
+html.app-mode main[data-no-navbar="true"] {
+  padding-top: calc(0.25rem + env(safe-area-inset-top, 0px)) !important;
 }
 
 /* App mode: Back button positioning */
 html.app-mode .global-back-wrapper {
-  padding-top: 14px !important;
+  padding-top: 8px !important;
   padding-bottom: 0 !important;
 }
 
@@ -289,9 +293,9 @@ html.app-mode .app-page-shell {
   margin-top: 0 !important;
 }
 
-/* App mode: Consistent page header spacing (12-16px from back button, 12-16px to first content block) */
+/* App mode: Consistent page header spacing (8-14px from back button, 14px to first content block) */
 html.app-mode .app-page-header {
-  margin-top: 14px !important;
+  margin-top: 8px !important;
   margin-bottom: 14px !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
