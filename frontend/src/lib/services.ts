@@ -488,14 +488,6 @@ export const adminApi = {
     const res = await api.get('/admin/users', { params: { page } });
     return res.data;
   },
-  pendingVerifications: async () => {
-    const res = await api.get('/verification/pending');
-    return res.data;
-  },
-  reviewVerification: async (id: string, status: 'APPROVED' | 'REJECTED', rejectionReason?: string, gameLevel?: number) => {
-    const res = await api.patch(`/verification/${id}/review`, { status, rejectionReason, ...(status === 'APPROVED' ? { gameLevel } : {}) });
-    return res.data;
-  },
   pendingDeposits: async () => {
     const res = await api.get('/deposits/pending');
     return res.data;
@@ -511,14 +503,6 @@ export const adminApi = {
   },
   pendingRedeems: async () => {
     const res = await api.get('/admin/withdrawals', { params: { status: 'PENDING' } });
-    return res.data;
-  },
-  listRedeems: async (status?: string) => {
-    const res = await api.get('/redeem/all', { params: { status } });
-    return res.data;
-  },
-  reviewRedeem: async (id: string, status: 'APPROVED' | 'COMPLETED' | 'REJECTED', data?: { rejectionReason?: string; giftCode?: string }) => {
-    const res = await api.patch(`/redeem/${id}/review`, { status, ...data });
     return res.data;
   },
   withdrawals: async (status?: string) => {
@@ -877,13 +861,6 @@ export const resultApi = {
   },
 };
 
-export const depositApi = {
-  request: async (data: { amount: number; screenshotUrl: string }) => {
-    const res = await api.post('/deposits/request', data);
-    return res.data;
-  },
-};
-
 export interface DynamicDepositOrder {
   transactionId: string;
   tr?: string;
@@ -1102,21 +1079,6 @@ export const esportsApi = {
   },
   endSeason: async (winnerTeamId?: string) => {
     const res = await api.post('/esports/season/end', { winnerTeamId });
-    return res.data;
-  },
-};
-
-export const notificationApi = {
-  list: async () => {
-    const res = await api.get('/notifications');
-    return res.data;
-  },
-  markRead: async (id: string) => {
-    const res = await api.patch(`/notifications/${id}/read`);
-    return res.data;
-  },
-  markAllRead: async () => {
-    const res = await api.patch('/notifications/read-all');
     return res.data;
   },
 };

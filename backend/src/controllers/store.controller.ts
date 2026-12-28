@@ -102,13 +102,6 @@ export async function redeemItem(req: AuthenticatedRequest, res: Response): Prom
   }
 }
 
-export async function withdrawToCode(_req: AuthenticatedRequest, res: Response): Promise<void> {
-  res.status(403).json({
-    success: false,
-    message: 'Direct automated code withdrawal is disabled for security. Please use the Gift Card withdrawal system for verified fulfillment.',
-  });
-}
-
 export async function addCode(req: AuthenticatedRequest, res: Response): Promise<void> {
   const { code, type, amount } = req.body;
 

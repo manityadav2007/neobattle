@@ -1,6 +1,4 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/authMiddleware';
-import { ownerOnly } from '../middleware/adminCheck';
 import authRoutes from './auth.routes';
 import userRoutes from './user.routes';
 import teamRoutes from './team.routes';

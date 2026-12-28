@@ -565,7 +565,11 @@ export class PrivateStorageService {
       const fallbackKey = storageKey.slice(6);
       const item = fallbackStorageCache.get(fallbackKey);
       if (item && item.expiresAt > Date.now()) {
-        const secret = process.env.JWT_SECRET || 'firearena_secret';
+        const secret = process.env.JWT_SECRET;
+        if (!secret) {
+          console.error('[PrivateStorage] JWT_SECRET is not configured; refusing to sign fallback URL.');
+          return '';
+        }
         const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
         const sig = crypto.createHmac('sha256', secret).update(`${fallbackKey}:${exp}`).digest('hex');
         const baseUrl = process.env.BASE_URL || 'http://localhost:4000';
@@ -590,7 +594,11 @@ export class PrivateStorageService {
    */
   getFallbackImage(key: string, exp: number, sig: string): { buffer: Buffer; contentType: string } | null {
     if (Date.now() > exp * 1000) return null;
-    const secret = process.env.JWT_SECRET || 'firearena_secret';
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      console.error('[PrivateStorage] JWT_SECRET is not configured; rejecting fallback image request.');
+      return null;
+    }
     const expectedSig = crypto.createHmac('sha256', secret).update(`${key}:${exp}`).digest('hex');
     if (sig !== expectedSig) return null;
 

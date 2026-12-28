@@ -68,11 +68,9 @@ export default function DashboardPage() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    console.log('[Dashboard] Avatar upload started:', file.name, file.size, file.type);
     setAvatarUploading(true);
     try {
-      const res = await uploadApi.avatar(file);
-      console.log('[Dashboard] Avatar upload success:', res);
+      await uploadApi.avatar(file);
       await refreshUser();
       router.refresh();
     } catch (err) {
@@ -118,8 +116,7 @@ export default function DashboardPage() {
     setUsernameError('');
     setUsernameSuccess('');
     try {
-      const res = await userApi.updateProfile({ username: trimmed });
-      console.log('[Dashboard] Username update success:', res);
+      await userApi.updateProfile({ username: trimmed });
       setDisplayUsername(trimmed);
       setUsernameSuccess('Username updated successfully!');
       setTimeout(() => setUsernameSuccess(''), 3000);

@@ -20,7 +20,7 @@ export async function getCurrentSeason(_req: AuthenticatedRequest, res: Response
     include: {
       teams: {
         orderBy: { createdAt: 'desc' },
-        include: { registeredBy: { select: { id: true, username: true, email: true } } },
+        include: { registeredBy: { select: { id: true, username: true } } },
       },
     },
   });
@@ -38,7 +38,7 @@ export async function getCurrentSeason(_req: AuthenticatedRequest, res: Response
   if (season.winnerTeamId) {
     winner = await prisma.esportsTeam.findUnique({
       where: { id: season.winnerTeamId },
-      include: { registeredBy: { select: { id: true, username: true, email: true } } },
+      include: { registeredBy: { select: { id: true, username: true } } },
     });
   }
 

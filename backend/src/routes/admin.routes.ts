@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as adminController from '../controllers/admin.controller';
 import { authenticate } from '../middleware/authMiddleware';
-import { adminCheck, adminOnly, ownerOnly } from '../middleware/adminCheck';
+import { adminOnly, ownerOnly } from '../middleware/adminCheck';
 
 const router = Router();
 
@@ -9,7 +9,7 @@ const router = Router();
 router.post(
   '/test-ai-feed',
   authenticate,
-  adminCheck,
+  adminOnly,
   adminController.uploadTestVideoMiddleware,
   adminController.testAiFeed
 );
@@ -39,6 +39,5 @@ router.post('/tournaments/:id/refund', ownerOnly, adminController.refundTourname
 router.post('/award-prize', ownerOnly, adminController.awardPrize);
 router.post('/wallet/adjust', ownerOnly, adminController.adjustWallet);
 router.post('/wallet/adjust-by-uid', ownerOnly, adminController.adjustWalletByUid);
-router.post('/add-balance', ownerOnly, adminController.adjustWallet);
 
 export default router;

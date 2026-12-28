@@ -90,12 +90,9 @@ export default function SettingsPage() {
     setMessage(null);
     try {
       const res = await uploadApi.avatar(file);
-      console.log('[Settings] Avatar upload full response:', JSON.stringify(res, null, 2));
       const newUrl = res?.data?.avatarUrl;
-      console.log('[Settings] Avatar URL received from upload:', newUrl);
       if (newUrl) {
         const fullUrl = resolveAssetUrl(newUrl);
-        console.log('[Settings] Resolved full URL:', fullUrl);
         setAvatarPreview(fullUrl || null);
       }
       refreshUser();
@@ -203,7 +200,6 @@ export default function SettingsPage() {
         <div className="flex items-center gap-5">
           {(() => {
             const src = avatarPreview || resolveAssetUrl(user.avatarUrl);
-            console.log('[Settings] Avatar src for img tag:', src);
             return src ? (
               <img src={src} alt={user.displayName || user.username} className="w-20 h-20 rounded-full object-cover" />
             ) : (

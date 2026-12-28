@@ -16,7 +16,6 @@ import { startTournamentCompleter } from './jobs/tournament-completer';
 import { startDepositCleanupJob } from './jobs/deposit-cleanup';
 
 import path from 'path';
-import authRoutes from './routes/auth.routes';
 
 const app = express();
 app.disable('x-powered-by');
@@ -37,8 +36,9 @@ const configuredCors = process.env.CORS_ORIGIN
 const defaultOrigins = [
   'https://neobattle.live',
   'https://www.neobattle.live',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
+  ...(process.env.NODE_ENV !== 'production'
+    ? ['http://localhost:3000', 'http://127.0.0.1:3000']
+    : []),
 ];
 const allowedOrigins = Array.from(new Set([...defaultOrigins, ...configuredCors]));
 
@@ -117,7 +117,6 @@ app.get(['/health', '/api/health'], async (_req: Request, res: Response) => {
 });
 
 app.use('/api', optionalAuth, apiLimiter, routes);
-app.use('/auth', authRoutes);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ success: false, message: 'Route not found' });

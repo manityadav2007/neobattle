@@ -631,14 +631,3 @@ export async function viewFallbackScreenshot(req: AuthenticatedRequest, res: Res
   res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
   res.send(result.buffer);
 }
-
-/**
- * Legacy deposit request creation — disabled (410 Gone).
- * Use /api/payments/deposit/initiate + /api/deposits/claim instead.
- */
-export async function createDepositRequest(_req: AuthenticatedRequest, res: Response): Promise<void> {
-  res.status(410).json({
-    success: false,
-    message: 'This legacy deposit endpoint is disabled. Please use /api/payments/deposit/initiate and /api/deposits/claim.',
-  });
-}

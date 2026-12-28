@@ -38,7 +38,6 @@ router.post(
   memoryUpload.single('screenshot'),
   asyncHandler(depositController.submitDepositClaim)
 );
-router.post('/request', authenticate, asyncHandler(depositController.createDepositRequest));
 router.get('/screenshot/view', asyncHandler(depositController.viewFallbackScreenshot));
 
 // 2. Parameterized routes with guard against reserved static paths

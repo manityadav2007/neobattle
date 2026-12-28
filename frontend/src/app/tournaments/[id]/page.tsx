@@ -826,8 +826,6 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ id:
   const isRegistrationClosed = !isCompletedState && !isLiveAndPlaying && (isSlotsFull || registrationEndReached || tournament?.status !== 'REGISTRATION');
   const canEndTournament = !isEnded && (isAdmin || isSuperAdmin || isHostCreator);
 
-  console.log('[TournamentView] status:', tournament.status, 'effectiveStatus:', effectiveStatus, 'isSlotsFull:', isSlotsFull, 'isCompletedState:', isCompletedState, 'isLiveAndPlaying:', isLiveAndPlaying, 'isRegistrationClosed:', isRegistrationClosed);
-
   const rawFirst = tournament.prizeFirst != null ? Number(tournament.prizeFirst) : 0;
   const rawSecond = tournament.prizeSecond != null ? Number(tournament.prizeSecond) : 0;
   const rawThird = tournament.prizeThird != null ? Number(tournament.prizeThird) : 0;

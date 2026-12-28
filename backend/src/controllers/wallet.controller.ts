@@ -3,7 +3,6 @@ import { prisma } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { TransactionStatus, TransactionType } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
-import { paymentGateway } from '../services/paymentGateway.service';
 import { getWalletLimits, validateAmount } from '../config/walletLimits';
 
 export async function getWalletLimitsHandler(_req: any, res: Response): Promise<void> {
@@ -41,87 +40,6 @@ export async function getWallet(req: AuthenticatedRequest, res: Response): Promi
         amount: Number(t.amount),
       })),
       limits: getWalletLimits(),
-    },
-  });
-}
-
-export async function deposit(req: AuthenticatedRequest, res: Response): Promise<void> {
-  if (process.env.ENABLE_MOCK_DEPOSITS !== 'true') {
-    res.status(403).json({
-      success: false,
-      message: 'Direct simulated deposits are disabled. Please use the verified payment gateway.',
-    });
-    return;
-  }
-
-  const { amount } = req.body;
-  const userId = req.user!.id;
-
-  const validation = validateAmount(amount);
-  if (!validation.valid) {
-    res.status(400).json({ success: false, message: validation.message || 'Valid amount is required' });
-    return;
-  }
-
-  const limits = getWalletLimits();
-  if (validation.value < limits.minDeposit) {
-    res.status(400).json({
-      success: false,
-      message: `Minimum deposit amount is ₹${limits.minDeposit}`,
-    });
-    return;
-  }
-
-  if (validation.value > limits.maxDeposit) {
-    res.status(400).json({
-      success: false,
-      message: `Maximum deposit amount is ₹${limits.maxDeposit.toLocaleString('en-IN')}`,
-    });
-    return;
-  }
-
-  const wallet = await prisma.wallet.findUnique({ where: { userId } });
-  if (!wallet) {
-    res.status(404).json({ success: false, message: 'Wallet not found' });
-    return;
-  }
-
-  const payment = await paymentGateway.createDeposit({
-    amount: validation.value,
-    userId,
-    description: `Wallet deposit of ₹${validation.value}`,
-  });
-
-  if (!payment.success) {
-    res.status(400).json({ success: false, message: payment.message });
-    return;
-  }
-
-  const [updatedWallet, transaction] = await prisma.$transaction([
-    prisma.wallet.update({
-      where: { id: wallet.id },
-      data: { balance: { increment: validation.value } },
-    }),
-    prisma.transaction.create({
-      data: {
-        walletId: wallet.id,
-        userId,
-        type: TransactionType.DEPOSIT,
-        status: TransactionStatus.COMPLETED,
-        amount: new Decimal(validation.value),
-        description: 'Wallet deposit',
-        reference: payment.reference,
-        metadata: { transactionId: payment.transactionId },
-      },
-    }),
-  ]);
-
-  res.json({
-    success: true,
-    message: payment.message,
-    data: {
-      balance: Number(updatedWallet.balance),
-      transaction: { ...transaction, amount: Number(transaction.amount) },
     },
   });
 }
