@@ -696,48 +696,75 @@ export async function registerForTournament(req: AuthenticatedRequest, res: Resp
       const totalTeamFee = Number(tournament.entryFee) * requiredSlots;
       let isPaid = totalTeamFee === 0;
 
+      let teamWallet: any = null;
       if (totalTeamFee > 0) {
-        const wallet = await prisma.wallet.findUnique({ where: { userId } });
-        if (!wallet || Number(wallet.balance) < totalTeamFee) {
+        teamWallet = await prisma.wallet.findUnique({ where: { userId } });
+        if (!teamWallet || Number(teamWallet.balance) < totalTeamFee) {
           res.status(400).json({
             success: false,
             message: `Insufficient wallet balance. Team registration requires ₹${totalTeamFee} (${requiredSlots} × ₹${Number(tournament.entryFee)}).`,
           });
           return;
         }
-
-        const holdResult = await escrowService.holdFunds(wallet.id, userId, tournamentId, totalTeamFee);
-        if (!holdResult.success) {
-          res.status(400).json({ success: false, message: holdResult.message });
-          return;
-        }
-        isPaid = true;
       }
 
-      const entry = await prisma.tournamentEntry.create({
-        data: {
-          tournamentId,
-          userId,
-          teamId: existingTeam.id,
-          isPaid,
-        },
-        include: {
-          tournament: { select: { title: true, startTime: true } },
-          user: { select: { id: true, username: true } },
-          team: {
-            select: {
-              id: true,
-              name: true,
-              tag: true,
-              members: {
-                include: {
-                  user: { select: { id: true, username: true, ign: true, freeFireId: true, gameLevel: true, isVerified: true } },
+      let entry;
+      try {
+        entry = await prisma.$transaction(async (tx) => {
+          const currentEntries = await tx.tournamentEntry.count({ where: { tournamentId } });
+          if (currentEntries >= tournament.maxParticipants) {
+            throw new Error('Tournament is full');
+          }
+
+          const dupTeamEntry = await tx.tournamentEntry.findFirst({
+            where: { tournamentId, teamId: existingTeam.id },
+          });
+          if (dupTeamEntry) {
+            throw new Error(`CONFLICT:Team "${existingTeam.name}" is already registered in this tournament.`);
+          }
+
+          if (totalTeamFee > 0 && teamWallet) {
+            const holdResult = await escrowService.holdFunds(teamWallet.id, userId, tournamentId, totalTeamFee, tx);
+            if (!holdResult.success) {
+              throw new Error(holdResult.message);
+            }
+            isPaid = true;
+          }
+
+          return tx.tournamentEntry.create({
+            data: {
+              tournamentId,
+              userId,
+              teamId: existingTeam.id,
+              isPaid,
+            },
+            include: {
+              tournament: { select: { title: true, startTime: true } },
+              user: { select: { id: true, username: true } },
+              team: {
+                select: {
+                  id: true,
+                  name: true,
+                  tag: true,
+                  members: {
+                    include: {
+                      user: { select: { id: true, username: true, ign: true, freeFireId: true, gameLevel: true, isVerified: true } },
+                    },
+                  },
                 },
               },
             },
-          },
-        },
-      });
+          });
+        });
+      } catch (err: any) {
+        const msg = String(err?.message || 'Team registration failed');
+        if (msg.startsWith('CONFLICT:')) {
+          res.status(409).json({ success: false, message: msg.slice('CONFLICT:'.length) });
+          return;
+        }
+        res.status(400).json({ success: false, message: msg });
+        return;
+      }
 
       res.status(201).json({
         success: true,
@@ -914,7 +941,7 @@ export async function registerForTournament(req: AuthenticatedRequest, res: Resp
         }
 
         if (totalTeamFee > 0 && wallet) {
-          const holdResult = await escrowService.holdFunds(wallet.id, userId, tournamentId, totalTeamFee);
+          const holdResult = await escrowService.holdFunds(wallet.id, userId, tournamentId, totalTeamFee, tx);
           if (!holdResult.success) {
             throw new Error(holdResult.message);
           }
@@ -1012,7 +1039,7 @@ export async function registerForTournament(req: AuthenticatedRequest, res: Resp
       }
 
       if (entryFee > 0 && wallet) {
-        const holdResult = await escrowService.holdFunds(wallet.id, userId, tournamentId, entryFee);
+        const holdResult = await escrowService.holdFunds(wallet.id, userId, tournamentId, entryFee, tx);
         if (!holdResult.success) {
           throw new Error(holdResult.message);
         }

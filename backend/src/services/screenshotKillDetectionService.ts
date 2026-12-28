@@ -150,42 +150,65 @@ export function calculateSimilarity(s1: string, s2: string): number {
 }
 
 /**
- * Merges rows across multiple screenshots by slot and name
+ * Merges rows across multiple scrolled screenshots by player identity (normalized name or truncated prefix),
+ * NEVER collapsing distinct players solely because both screenshots start numbering at slot 1.
  */
 export function mergeScoreboardRows(rowSets: ScoreboardRow[][]): ScoreboardRow[] {
-  const mergedMap = new Map<string, ScoreboardRow>();
+  const merged: ScoreboardRow[] = [];
+
+  const isTruncatedName = (raw: string) =>
+    raw.includes('...') || raw.endsWith('..') || raw.endsWith('…');
+
+  const stripTruncation = (raw: string) => raw.replace(/\.{2,}|…$/g, '').trim();
+
+  const isSamePlayer = (a: string, b: string): boolean => {
+    const normA = normalizePlayerName(stripTruncation(a));
+    const normB = normalizePlayerName(stripTruncation(b));
+    if (!normA || !normB) return false;
+    if (normA === normB) return true;
+
+    const aTrunc = isTruncatedName(a);
+    const bTrunc = isTruncatedName(b);
+    if (aTrunc && normA.length >= 3 && normB.startsWith(normA)) return true;
+    if (bTrunc && normB.length >= 3 && normA.startsWith(normB)) return true;
+
+    return false;
+  };
 
   for (const rows of rowSets) {
     for (const r of rows) {
       if (!r || typeof r.slot !== 'number' || !r.name) continue;
-      const key = `slot_${r.slot}`;
-      const existing = mergedMap.get(key);
+      const cleanName = String(r.name).trim();
+      const rowKills = Math.max(0, Number(r.kills) || 0);
+      const rowGreyed = Boolean(r.greyed);
 
-      if (!existing) {
-        mergedMap.set(key, {
+      const existingIdx = merged.findIndex((m) => isSamePlayer(m.name, cleanName));
+
+      if (existingIdx === -1) {
+        merged.push({
           slot: r.slot,
-          name: String(r.name).trim(),
-          kills: Math.max(0, Number(r.kills) || 0),
-          greyed: Boolean(r.greyed),
+          name: cleanName,
+          kills: rowKills,
+          greyed: rowGreyed,
         });
       } else {
-        // If slot matches, take higher kill count and prefer non-truncated name
-        const kills = Math.max(existing.kills, Math.max(0, Number(r.kills) || 0));
+        const existing = merged[existingIdx];
+        const kills = Math.max(existing.kills, rowKills);
         const preferredName =
-          existing.name.endsWith('...') && !r.name.endsWith('...')
-            ? r.name
+          isTruncatedName(existing.name) && !isTruncatedName(cleanName)
+            ? cleanName
             : existing.name;
-        mergedMap.set(key, {
-          slot: r.slot,
-          name: preferredName.trim(),
+        merged[existingIdx] = {
+          slot: Math.min(existing.slot, r.slot),
+          name: preferredName,
           kills,
-          greyed: Boolean(existing.greyed && r.greyed),
-        });
+          greyed: Boolean(existing.greyed && rowGreyed),
+        };
       }
     }
   }
 
-  return Array.from(mergedMap.values()).sort((a, b) => a.slot - b.slot);
+  return merged.sort((a, b) => a.slot - b.slot);
 }
 
 /**

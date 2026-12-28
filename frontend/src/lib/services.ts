@@ -1397,19 +1397,26 @@ export const killCounterApi = {
   getScreenshotData: async (id: string) => {
     const res = await api.get<ApiResponse<{
       tournament: any;
+      submission?: any;
+      screenshots?: Array<{ storageKey: string; signedUrl: string }>;
       candidates: any[];
-      isTeamTournament: boolean;
-      existingScreenshots: Array<{ key: string; url: string }>;
-      pendingSubmission: any;
-      finalKillList: any;
+      teams?: any[];
+      isTeamTournament?: boolean;
+      existingScreenshots?: Array<{ key: string; url: string }>;
+      pendingSubmission?: any;
+      finalKillList?: any;
     }>>(`/admin/kill-counter/tournaments/${id}/screenshot-data`);
     return res.data;
   },
   scanScreenshots: async (formData: FormData) => {
     const res = await api.post<ApiResponse<{
-      matchedRows: any[];
-      rawDetections: any[];
-      usage: any;
+      detectedRows?: any[];
+      matchedPlayers?: any[];
+      missingPlayers?: any[];
+      tokenUsage?: any;
+      matchedRows?: any[];
+      rawDetections?: any[];
+      usage?: any;
     }>>('/admin/kill-counter/scan-screenshots', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120000,
@@ -1419,7 +1426,7 @@ export const killCounterApi = {
   distributePerKill: async (payload: {
     tournamentId: string;
     confirmedWinnerUid: string;
-    kills: Record<string, number>;
+    kills: Array<{ playerId: string; kills: number }>;
   }) => {
     const res = await api.post<ApiResponse<{
       totalKills: number;

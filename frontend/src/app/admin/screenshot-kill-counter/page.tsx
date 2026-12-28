@@ -8,7 +8,7 @@ import {
   Sparkles, Search, UploadCloud, X, CheckCircle, AlertCircle, AlertTriangle,
   RefreshCw, Trophy, Users, Shield, Plus, Minus, Trash2, Edit3, Crown,
   ExternalLink, Loader2, ArrowLeft, ArrowRight, Check, Eye, HelpCircle,
-  Coins, DollarSign, Image as ImageIcon, ZoomIn,
+  Coins, DollarSign, Image as ImageIcon, ZoomIn, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -129,16 +129,31 @@ function ScreenshotKillCounterContent() {
 
     try {
       const res = await killCounterApi.getScreenshotData(id);
-      const data = res.data;
+      const data: any = res.data;
       if (!data) throw new Error(res.message || 'Failed to load tournament screenshot data');
       setTournament(data.tournament);
       setCandidates(data.candidates || []);
-      setIsTeamTournament(Boolean(data.isTeamTournament));
-      setExistingScreenshots(data.existingScreenshots || []);
+      const isTeam = Boolean(
+        data.isTeamTournament ??
+        ((Array.isArray(data.teams) && data.teams.length > 0) ||
+          data.tournament?.format === 'DUO' ||
+          data.tournament?.format === 'SQUAD')
+      );
+      setIsTeamTournament(isTeam);
+
+      const loadedScreenshots: Array<{ key: string; url: string }> = Array.isArray(data.existingScreenshots)
+        ? data.existingScreenshots
+        : Array.isArray(data.screenshots)
+        ? data.screenshots.map((s: any) => ({
+            key: s.storageKey || s.key || '',
+            url: s.signedUrl || s.url || '',
+          }))
+        : [];
+      setExistingScreenshots(loadedScreenshots);
       setAdminAddedFiles([]);
       setActiveImageIndex(0);
 
-      const hostUid = data.pendingSubmission?.firstUid || '';
+      const hostUid = data.submission?.firstUid || data.pendingSubmission?.firstUid || '';
       setHostGivenWinnerUid(hostUid);
       setConfirmedWinnerUid(hostUid);
 
@@ -219,9 +234,44 @@ function ScreenshotKillCounterContent() {
       });
 
       const res = await killCounterApi.scanScreenshots(fd);
-      if (res.data) {
-        setMatchedRows(res.data.matchedRows || []);
-        setUsageInfo(res.data.usage || null);
+      const scanData: any = res.data;
+      if (scanData) {
+        if (Array.isArray(scanData.matchedRows)) {
+          setMatchedRows(scanData.matchedRows);
+        } else if (Array.isArray(scanData.matchedPlayers)) {
+          setMatchedRows(
+            scanData.matchedPlayers.map((mp: any) => {
+              const matchedPlayer = mp.candidateId
+                ? candidates.find((c) => c.id === mp.candidateId) || {
+                    id: mp.candidateId,
+                    ign: mp.candidateIgn || mp.candidateName,
+                    username: mp.candidateName,
+                    freeFireId: mp.candidateUid,
+                  }
+                : null;
+              const score = Number(mp.score) || 0;
+              const confidence: MatchedRow['confidence'] = !matchedPlayer
+                ? 'UNMATCHED'
+                : score >= 0.98
+                ? 'EXACT'
+                : score >= 0.88
+                ? 'FUZZY_HIGH'
+                : 'FUZZY_MEDIUM';
+              return {
+                slot: mp.slot,
+                rawName: mp.detectedName,
+                normalizedName: mp.detectedName,
+                kills: Math.max(0, Number(mp.kills) || 0),
+                greyed: Boolean(mp.greyed),
+                confidence,
+                needsManualReview: Boolean(mp.needsManualReview),
+                manualReason: mp.manualReason,
+                matchedPlayer,
+              };
+            })
+          );
+        }
+        setUsageInfo(scanData.tokenUsage || scanData.usage || null);
       }
     } catch (err: any) {
       setScanError(getErrorMessage(err));
@@ -344,7 +394,14 @@ function ScreenshotKillCounterContent() {
     const totalPlayerPrize = playerPayouts.reduce((sum, p) => sum + p.totalPrize, 0);
     const hostAmount = Math.round(Number(tournament.hostCommission) || 0);
     const entryFee = Number(tournament.entryFee) || 0;
-    const totalCollection = (tournament._count?.entries || tournament.entries?.length || 0) * entryFee;
+    const totalSlots = tournament.maxParticipants || tournament._count?.entries || tournament.entries?.length || 0;
+    const totalCollection = Math.round(totalSlots * entryFee);
+    const prizePoolCap = Math.round(Number(tournament.prizePool) || 0);
+    const maxAllowedPayout =
+      totalCollection > 0
+        ? Math.max(0, totalCollection - hostAmount)
+        : prizePoolCap;
+    const exceedsCap = maxAllowedPayout > 0 && totalPlayerPrize > maxAllowedPayout;
 
     const platformAmount =
       totalCollection > 0
@@ -358,6 +415,8 @@ function ScreenshotKillCounterContent() {
       hostAmount,
       platformAmount,
       totalCollection,
+      maxAllowedPayout,
+      exceedsCap,
     };
   }, [tournament, candidates, candidateKillCounts, confirmedWinnerUid]);
 
@@ -368,15 +427,17 @@ function ScreenshotKillCounterContent() {
     setDistributing(true);
     setDistributeError('');
     try {
-      const killsMap: Record<string, number> = {};
+      const killsPayload: Array<{ playerId: string; kills: number }> = [];
       candidateKillCounts.forEach((kills, playerId) => {
-        killsMap[playerId] = kills;
+        if (playerId) {
+          killsPayload.push({ playerId, kills: Math.max(0, Math.floor(Number(kills) || 0)) });
+        }
       });
 
       const res = await killCounterApi.distributePerKill({
         tournamentId: tournament.id,
         confirmedWinnerUid: confirmedWinnerUid.trim(),
-        kills: killsMap,
+        kills: killsPayload,
       });
 
       if (res.data) {
@@ -552,6 +613,12 @@ function ScreenshotKillCounterContent() {
                     cand.username?.toLowerCase() === confirmedWinnerUid.toLowerCase() ||
                     cand.id === confirmedWinnerUid);
 
+                const isHostWinner =
+                  Boolean(hostGivenWinnerUid) &&
+                  ((cand.freeFireId && cand.freeFireId.trim() === hostGivenWinnerUid.trim()) ||
+                    cand.username?.toLowerCase() === hostGivenWinnerUid.toLowerCase() ||
+                    cand.id === hostGivenWinnerUid);
+
                 return (
                   <div
                     key={cand.id}
@@ -565,13 +632,19 @@ function ScreenshotKillCounterContent() {
                   >
                     <div className="flex items-center justify-between gap-1">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-white truncate" title={cand.ign || cand.username || ''}>
                             {cand.ign || cand.username}
                           </span>
                           {isWinner && (
-                            <span title="Booyah Winner">
-                              <Crown className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 text-[9px] font-bold uppercase whitespace-nowrap shrink-0" title="Booyah Winner">
+                              <Crown className="w-2.5 h-2.5 text-yellow-400 shrink-0" />
+                              Booyah
+                            </span>
+                          )}
+                          {isHostWinner && !isWinner && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-semibold uppercase whitespace-nowrap shrink-0">
+                              Host Pick
                             </span>
                           )}
                         </div>
@@ -643,6 +716,30 @@ function ScreenshotKillCounterContent() {
                     alt={`Active Screenshot ${activeImageIndex + 1}`}
                     className="max-h-full max-w-full object-contain"
                   />
+                  {allImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveImageIndex((prev) => (prev - 1 + allImages.length) % allImages.length)
+                        }
+                        aria-label="Previous screenshot"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black/90 text-white border border-white/15 shadow-lg transition-all cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveImageIndex((prev) => (prev + 1) % allImages.length)
+                        }
+                        aria-label="Next screenshot"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black/90 text-white border border-white/15 shadow-lg transition-all cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                   <div className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-[11px] font-mono text-zinc-300 border border-white/10">
                     Image {activeImageIndex + 1} of {allImages.length}
                   </div>
@@ -986,6 +1083,15 @@ function ScreenshotKillCounterContent() {
                 </div>
               )}
 
+              {payoutCalculation.exceedsCap && (
+                <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    Total player payout ({formatCurrency(payoutCalculation.totalPlayerPrize)}) exceeds the available prize-pool cap ({formatCurrency(payoutCalculation.maxAllowedPayout)}). Adjust kill counts before distributing.
+                  </span>
+                </div>
+              )}
+
               {/* Commission & Total Overview */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-mono">
                 <div>
@@ -1050,7 +1156,7 @@ function ScreenshotKillCounterContent() {
                 <button
                   type="button"
                   onClick={handleExecuteDistribution}
-                  disabled={distributing}
+                  disabled={distributing || payoutCalculation.exceedsCap}
                   className="btn-fire px-6 py-2.5 rounded-xl text-xs font-bold text-white flex items-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.3)] cursor-pointer disabled:opacity-50"
                 >
                   {distributing ? (

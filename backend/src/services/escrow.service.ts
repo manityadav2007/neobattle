@@ -1,5 +1,5 @@
 import { prisma } from '../config/db';
-import { EscrowStatus, TransactionStatus, TransactionType } from '@prisma/client';
+import { EscrowStatus, Prisma, TransactionStatus, TransactionType } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 
 export interface EscrowHoldResult {
@@ -18,9 +18,10 @@ class EscrowService {
     walletId: string,
     userId: string,
     tournamentId: string,
-    amount: number
+    amount: number,
+    txClient?: Prisma.TransactionClient
   ): Promise<EscrowHoldResult> {
-    return prisma.$transaction(async (tx) => {
+    const execute = async (tx: Prisma.TransactionClient): Promise<EscrowHoldResult> => {
       const holdDecimal = new Decimal(amount);
 
       const deduct = await tx.wallet.updateMany({
@@ -54,7 +55,9 @@ class EscrowService {
       });
 
       return { success: true, escrowId: escrow.id, message: 'Funds held in escrow' };
-    });
+    };
+
+    return txClient ? execute(txClient) : prisma.$transaction(execute);
   }
 
   async releaseToWinner(

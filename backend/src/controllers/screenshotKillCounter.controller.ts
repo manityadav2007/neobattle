@@ -149,9 +149,16 @@ export async function submitHostScreenshots(req: AuthenticatedRequest, res: Resp
     return;
   }
 
-  // 3. Status check: Disallow re-submitting if already approved/paid
+  // 3. Status check: Allow ONLY ACTIVE or COMPLETED, and disallow re-submitting if already approved/paid
   if (tournament.status === TournamentStatus.PAID || tournament.resultSubmission?.status === 'APPROVED') {
     res.status(400).json({ success: false, message: 'Tournament results have already been approved and paid' });
+    return;
+  }
+  if (tournament.status !== TournamentStatus.ACTIVE && tournament.status !== TournamentStatus.COMPLETED) {
+    res.status(400).json({
+      success: false,
+      message: 'Screenshots can only be submitted when the tournament is ACTIVE or COMPLETED',
+    });
     return;
   }
 
@@ -736,7 +743,7 @@ export async function distributePerKillPrizes(req: AuthenticatedRequest, res: Re
   const perKillRate = Number(tournament.perKillRate) || 0;
   const booyahPrize = Number(tournament.booyahPrize) || 0;
 
-  // Calculate payouts for registered players
+  // Calculate payouts for registered players — strictly deduplicated by reg.userId
   const playerPayouts: Array<{
     userId: string;
     username: string;
@@ -746,36 +753,41 @@ export async function distributePerKillPrizes(req: AuthenticatedRequest, res: Re
     totalAmount: number;
   }> = [];
 
+  const seenUserIds = new Set<string>();
   let totalKillsAwarded = 0;
   let totalPrizeAwarded = 0;
 
   for (const k of kills) {
-    const pId = String(k.playerId || '');
+    const pId = String(k.playerId || '').trim();
     const killCount = Math.max(0, Math.floor(Number(k.kills)) || 0);
     const reg = registeredPlayerMap.get(pId);
 
-    if (reg) {
-      const isWinner = reg.userId === winnerInfo.userId;
-      const killPrize = killCount * perKillRate;
-      const booyah = isWinner ? booyahPrize : 0;
-      const totalAmount = killPrize + booyah;
+    if (!reg) continue;
+    // Prevent double payout even if the same player is sent twice (e.g. once by userId and once by freeFireId)
+    if (seenUserIds.has(reg.userId)) continue;
+    seenUserIds.add(reg.userId);
 
-      totalKillsAwarded += killCount;
-      totalPrizeAwarded += totalAmount;
+    const isWinner = reg.userId === winnerInfo.userId;
+    const killPrize = killCount * perKillRate;
+    const booyah = isWinner ? booyahPrize : 0;
+    const totalAmount = killPrize + booyah;
 
-      playerPayouts.push({
-        userId: reg.userId,
-        username: reg.username,
-        kills: killCount,
-        killPrize,
-        booyahPrize: booyah,
-        totalAmount,
-      });
-    }
+    totalKillsAwarded += killCount;
+    totalPrizeAwarded += totalAmount;
+
+    playerPayouts.push({
+      userId: reg.userId,
+      username: reg.username,
+      kills: killCount,
+      killPrize,
+      booyahPrize: booyah,
+      totalAmount,
+    });
   }
 
   // Ensure winner is in playerPayouts even if 0 kills
-  if (!playerPayouts.some((p) => p.userId === winnerInfo.userId)) {
+  if (!seenUserIds.has(winnerInfo.userId)) {
+    seenUserIds.add(winnerInfo.userId);
     totalPrizeAwarded += booyahPrize;
     playerPayouts.push({
       userId: winnerInfo.userId,
@@ -787,13 +799,37 @@ export async function distributePerKillPrizes(req: AuthenticatedRequest, res: Re
     });
   }
 
-  // Commission calculations (reusing existing platform logic)
+  // Commission calculations & strict prize-pool cap enforcement
   const hostAmount = Math.round(Number(tournament.hostCommission) || 0);
   const totalCollection = Math.round(Number(tournament.entryFee) * tournament.maxParticipants);
+  const configuredPrizeCap = Math.round(Number(tournament.prizePool) || 0);
+  const maxAllowedPayout =
+    totalCollection > 0
+      ? Math.max(0, totalCollection - hostAmount)
+      : configuredPrizeCap;
+
+  if (totalCollection > 0 && totalPrizeAwarded > totalCollection) {
+    res.status(400).json({
+      success: false,
+      message: `Total player payout (₹${totalPrizeAwarded}) exceeds total collection (₹${totalCollection}). Please adjust kill counts before distributing.`,
+    });
+    return;
+  }
+
+  if (maxAllowedPayout > 0 && totalPrizeAwarded > maxAllowedPayout) {
+    res.status(400).json({
+      success: false,
+      message: `Total player payout (₹${totalPrizeAwarded}) exceeds the available prize pool cap after host commission (₹${maxAllowedPayout}). Please adjust kill counts before distributing.`,
+    });
+    return;
+  }
+
   const platformAmount =
     totalCollection > 0
       ? Math.max(0, totalCollection - hostAmount - totalPrizeAwarded)
       : Math.round(Number(tournament.platformCommission) || 0);
+
+  const winPoints = tournament.gameMode === 'CLASH_SQUAD' ? 2 : 4;
 
   const adminUser = await prisma.user.findFirst({
     where: { role: 'SUPER_ADMIN' },
@@ -841,8 +877,33 @@ export async function distributePerKillPrizes(req: AuthenticatedRequest, res: Re
         }
       }
 
-      // 2. Credit player prizes (kills + booyah)
+      // 2. Update TournamentEntry stats & credit player prizes (kills + booyah)
       for (const p of playerPayouts) {
+        const isWinner = p.userId === winnerInfo.userId;
+        const pointsToAdd = (isWinner ? winPoints : 0) + p.kills;
+
+        const existingEntry = await tx.tournamentEntry.findFirst({
+          where: {
+            tournamentId: tournament.id,
+            OR: [
+              { userId: p.userId },
+              { team: { members: { some: { userId: p.userId } } } },
+            ],
+          },
+        });
+
+        if (existingEntry) {
+          const isDirectSoloEntry = existingEntry.userId === p.userId && !existingEntry.teamId;
+          await tx.tournamentEntry.update({
+            where: { id: existingEntry.id },
+            data: {
+              kills: isDirectSoloEntry ? p.kills : { increment: p.kills },
+              placement: isWinner ? 1 : existingEntry.placement,
+              points: { increment: pointsToAdd },
+            },
+          });
+        }
+
         if (p.totalAmount > 0) {
           const wallet = await tx.wallet.findUnique({ where: { userId: p.userId } });
           if (!wallet) throw new Error(`Wallet not found for player ${p.username}`);
