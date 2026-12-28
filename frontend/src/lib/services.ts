@@ -1170,7 +1170,7 @@ export function getMapTheme(mapName: string | null): { gradient: string; accent:
   if (map.includes('purgatorio') || map.includes('purgatory')) return {
     gradient: '135deg, #4c1d95 0%, #6d28d9 25%, #7c3aed 50%, #581c87 75%, #3b0764 100%',
     accent: '#a78bfa',
-    label: 'Purgatorio',
+    label: 'Purgatory',
     overlay: 'radial-gradient(circle at 40% 30%, rgba(167,139,250,0.12) 0%, transparent 55%), radial-gradient(circle at 70% 80%, rgba(124,58,237,0.15) 0%, transparent 50%)',
     image: '/maps/purgatory.jpg',
   };

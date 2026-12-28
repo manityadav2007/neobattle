@@ -922,14 +922,9 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ id:
                 className="justify-start drop-shadow-md"
               />
 
-              {/* Pulsing indicator if LIVE */}
+              {/* Live indicator badge */}
               {isLiveAndPlaying && (
-                <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-red-950/80 border border-red-500/50 backdrop-blur-md shadow-[0_0_15px_rgba(239,68,68,0.4)]">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                    <span className="absolute -inset-1 rounded-full bg-red-500/50 blur-xs animate-pulse" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500 shadow-[0_0_8px_#ef4444]" />
-                  </span>
+                <div className="flex items-center px-3 py-1 rounded-full bg-red-950/80 border border-red-500/50 backdrop-blur-md shadow-[0_0_15px_rgba(239,68,68,0.4)]">
                   <span className="text-[11px] font-black tracking-wider uppercase text-red-400">
                     {effectiveStatus === 'Playing' ? 'Playing Now' : 'Live Match'}
                   </span>
