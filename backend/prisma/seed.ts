@@ -6,8 +6,14 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Seeding NEOBATTLE database...');
 
-  const adminPassword = await hashPassword('Admin@123456');
-  const playerPassword = await hashPassword('Player@123456');
+  const rawAdminPassword = process.env.SEED_ADMIN_PASSWORD;
+  const rawPlayerPassword = process.env.SEED_PLAYER_PASSWORD;
+  if (!rawAdminPassword || !rawPlayerPassword) {
+    throw new Error('Missing SEED_ADMIN_PASSWORD or SEED_PLAYER_PASSWORD environment variables.');
+  }
+
+  const adminPassword = await hashPassword(rawAdminPassword);
+  const playerPassword = await hashPassword(rawPlayerPassword);
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@neobattle.gg' },
@@ -115,8 +121,8 @@ async function main() {
   });
 
   console.log('✅ Seed complete');
-  console.log(`   Admin: admin@neobattle.gg / Admin@123456`);
-  console.log(`   Player: player1@neobattle.gg / Player@123456`);
+  console.log(`   Admin: admin@neobattle.gg`);
+  console.log(`   Players: player1@neobattle.gg, player2@neobattle.gg`);
   console.log(`   Team: ${team.name} [${team.tag}]`);
 }
 

@@ -9,6 +9,7 @@ export interface User {
   phone?: string | null;
   username: string;
   role: UserRole;
+  isOwner?: boolean;
   isVerified: boolean;
   emailVerified?: boolean;
   gameLevel: number;

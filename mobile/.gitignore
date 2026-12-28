@@ -1,6 +1,10 @@
 node_modules/
 *.log
 .DS_Store
+.env
+.env.local
+.env.*
+!.env.example
 
 # Android build outputs & local user properties
 android/.gradle/
@@ -9,6 +13,7 @@ android/app/build/
 android/.idea/
 android/local.properties
 local.properties
+key.properties
 keystore.properties
 signing.properties
 *signing*.properties
@@ -24,5 +29,6 @@ google-services.json
 # Signing credentials & bundles (CRITICAL: never commit)
 *.keystore
 *.jks
+*.pem
 signing-key-info.txt
 *.aab

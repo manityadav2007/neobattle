@@ -1,17 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const OWNER_EMAIL = (
-  process.env.OWNER_EMAIL ||
-  process.env.NEXT_PUBLIC_OWNER_EMAIL ||
-  ''
-).trim().toLowerCase();
+const OWNER_EMAIL = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
 
-const OWNER_PHONE = (
-  process.env.OWNER_PHONE ||
-  process.env.NEXT_PUBLIC_OWNER_PHONE ||
-  ''
-).replace(/[\s\-()]/g, '').replace(/^\+91/, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+const OWNER_PHONE = (process.env.OWNER_PHONE || '')
+  .replace(/[\s\-()]/g, '').replace(/^\+91/, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const HOST_ACCESS_ROLES = ['HOST', 'SUPER_ADMIN', 'ADMIN'];

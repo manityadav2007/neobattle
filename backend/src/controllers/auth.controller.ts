@@ -468,6 +468,7 @@ export async function me(req: AuthenticatedRequest, res: Response): Promise<void
     success: true,
     data: {
       ...sanitizeUser(user),
+      isOwner: user.role === 'SUPER_ADMIN' || isConfiguredOwner(user.email, user.phone),
       ign: user.ign,
       wallet: user.wallet
         ? { balance: Number(user.wallet.balance), currency: user.wallet.currency === 'USD' ? 'INR' : (user.wallet.currency || 'INR') }
