@@ -771,6 +771,24 @@ export class PaymentMatchingService {
           },
         },
       });
+
+      // 4. Audit log entry
+      await txPrisma.auditLog.create({
+        data: {
+          userId: adminUserId,
+          action: 'UNMATCHED_PAYMENT_CREDITED',
+          targetId: record.id,
+          details: {
+            unmatchedPaymentId: record.id,
+            targetUserId: targetUser.id,
+            targetUsername: targetUser.username,
+            creditAmount,
+            utrNumber: record.utrNumber,
+            notes: notes || 'Manually credited by admin',
+            creditedAt: new Date().toISOString(),
+          },
+        },
+      });
     });
 
     // Notify user

@@ -46,10 +46,10 @@ export async function getWallet(req: AuthenticatedRequest, res: Response): Promi
 }
 
 export async function deposit(req: AuthenticatedRequest, res: Response): Promise<void> {
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.ENABLE_MOCK_DEPOSITS !== 'true') {
     res.status(403).json({
       success: false,
-      message: 'Direct simulated deposits are disabled in production. Please use the verified payment gateway.',
+      message: 'Direct simulated deposits are disabled. Please use the verified payment gateway.',
     });
     return;
   }
@@ -199,36 +199,34 @@ export async function withdraw(req: AuthenticatedRequest, res: Response): Promis
     return;
   }
 
-  // 24-hour total daily withdrawal check
-  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const recentWithdrawals = await prisma.transaction.findMany({
-    where: {
-      userId,
-      type: TransactionType.WITHDRAWAL,
-      status: { in: [TransactionStatus.PENDING, TransactionStatus.COMPLETED] },
-      createdAt: { gte: twentyFourHoursAgo },
-    },
-    select: { amount: true },
-  });
-
-  const totalWithdrawnLast24h = recentWithdrawals.reduce(
-    (sum, tx) => sum + Number(tx.amount),
-    0
-  );
-
-  if (totalWithdrawnLast24h + numAmount > limits.maxDailyWithdrawalPerUser) {
-    const remaining = Math.max(0, limits.maxDailyWithdrawalPerUser - totalWithdrawnLast24h);
-    res.status(400).json({
-      success: false,
-      message: `Daily withdrawal limit of ₹${limits.maxDailyWithdrawalPerUser.toLocaleString('en-IN')} exceeded. You can withdraw up to ₹${remaining.toLocaleString('en-IN')} more today.`,
-    });
-    return;
-  }
-
   const withdrawDecimal = new Decimal(numAmount);
 
   try {
     const { updatedWallet, transaction } = await prisma.$transaction(async (tx) => {
+      // 24-hour total daily withdrawal check INSIDE transaction (atomic against concurrent requests)
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recentWithdrawals = await tx.transaction.findMany({
+        where: {
+          userId,
+          type: TransactionType.WITHDRAWAL,
+          status: { in: [TransactionStatus.PENDING, TransactionStatus.COMPLETED] },
+          createdAt: { gte: twentyFourHoursAgo },
+        },
+        select: { amount: true },
+      });
+
+      const totalWithdrawnLast24h = recentWithdrawals.reduce(
+        (sum, t) => sum + Number(t.amount),
+        0
+      );
+
+      if (totalWithdrawnLast24h + numAmount > limits.maxDailyWithdrawalPerUser) {
+        const remaining = Math.max(0, limits.maxDailyWithdrawalPerUser - totalWithdrawnLast24h);
+        throw new Error(
+          `Daily withdrawal limit of ₹${limits.maxDailyWithdrawalPerUser.toLocaleString('en-IN')} exceeded. You can withdraw up to ₹${remaining.toLocaleString('en-IN')} more today.`
+        );
+      }
+
       // Atomic conditional decrement: row check guarantees balance >= amount at execution time
       const deduct = await tx.wallet.updateMany({
         where: {

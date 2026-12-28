@@ -193,6 +193,12 @@ test('Withdrawal Safety - double-click concurrent approve calls: exactly one suc
         metadata: {},
       }],
       transaction: {
+        updateMany: async ({ where, data }: any) => {
+          if (where.status && currentStatus !== where.status) return { count: 0 };
+          currentStatus = data.status;
+          updateCount++;
+          return { count: 1 };
+        },
         update: async ({ data }: any) => {
           currentStatus = data.status;
           updateCount++;
@@ -275,6 +281,11 @@ test('Withdrawal Safety - two admins simultaneously approving and rejecting: exa
         },
       },
       transaction: {
+        updateMany: async ({ where, data }: any) => {
+          if (where.status && currentStatus !== where.status) return { count: 0 };
+          currentStatus = data.status;
+          return { count: 1 };
+        },
         update: async ({ data }: any) => {
           currentStatus = data.status;
           return { id: 'tx_race_1', status: data.status, amount: 25 };
@@ -360,6 +371,11 @@ test('Withdrawal Safety - two admins simultaneously rejecting: refund occurs exa
         },
       },
       transaction: {
+        updateMany: async ({ where, data }: any) => {
+          if (where.status && currentStatus !== where.status) return { count: 0 };
+          currentStatus = data.status;
+          return { count: 1 };
+        },
         update: async ({ data }: any) => {
           currentStatus = data.status;
           return { id: 'tx_double_reject', status: data.status, amount: 10 };

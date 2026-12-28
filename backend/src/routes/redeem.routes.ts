@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as redeemController from '../controllers/redeem.controller';
 import { authenticate } from '../middleware/authMiddleware';
-import { adminCheck } from '../middleware/adminCheck';
+import { adminCheck, adminOnly } from '../middleware/adminCheck';
 
 const router = Router();
 
@@ -12,6 +12,6 @@ router.get('/pending', authenticate, adminCheck, (req, res) => {
   return redeemController.listRedeemRequests(req as any, res);
 });
 router.get('/all', authenticate, adminCheck, redeemController.listRedeemRequests);
-router.patch('/:id/review', authenticate, adminCheck, redeemController.reviewRedeemRequest);
+router.patch('/:id/review', authenticate, adminOnly, redeemController.reviewRedeemRequest);
 
 export default router;

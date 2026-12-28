@@ -205,6 +205,22 @@ export async function updateRedemptionStatus(req: AuthenticatedRequest, res: Res
           data: { status: 'CANCELLED' },
         });
       }
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: status === 'APPROVED' ? 'GIFT_CARD_REDEMPTION_APPROVED' : 'GIFT_CARD_REDEMPTION_REJECTED',
+          targetId: id,
+          details: {
+            redemptionId: id,
+            targetUserId: redemption.userId,
+            giftCardName: redemption.giftCard.name,
+            amount: Number(redemption.giftCard.priceInCoins),
+            status,
+            reviewedAt: new Date().toISOString(),
+          },
+        },
+      });
     });
   } catch (err: any) {
     if (err?.message === 'ALREADY_REVIEWED') {

@@ -3,7 +3,7 @@ import { prisma } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { Decimal } from '@prisma/client/runtime/library';
 import { TransactionStatus, TransactionType } from '@prisma/client';
-import { validateAmount } from '../config/walletLimits';
+import { getWalletLimits, validateAmount } from '../config/walletLimits';
 import * as adminController from './admin.controller';
 
 export async function createRedeemRequest(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -21,10 +21,48 @@ export async function createRedeemRequest(req: AuthenticatedRequest, res: Respon
     return;
   }
 
-  const redeemDecimal = new Decimal(validation.value);
+  const numAmount = validation.value;
+  const limits = getWalletLimits();
+
+  if (numAmount < limits.minWithdrawal) {
+    res.status(400).json({
+      success: false,
+      message: `Minimum withdrawal/redeem amount is ₹${limits.minWithdrawal}`,
+    });
+    return;
+  }
+
+  if (numAmount > limits.maxWithdrawal) {
+    res.status(400).json({
+      success: false,
+      message: `Maximum withdrawal/redeem amount per request is ₹${limits.maxWithdrawal.toLocaleString('en-IN')}`,
+    });
+    return;
+  }
+
+  const redeemDecimal = new Decimal(numAmount);
 
   try {
     const request = await prisma.$transaction(async (tx) => {
+      // 24-hour total daily withdrawal/redeem limit check INSIDE transaction
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recentWithdrawals = await tx.transaction.findMany({
+        where: {
+          userId,
+          type: TransactionType.WITHDRAWAL,
+          status: { in: [TransactionStatus.PENDING, TransactionStatus.COMPLETED] },
+          createdAt: { gte: twentyFourHoursAgo },
+        },
+        select: { amount: true },
+      });
+      const totalWithdrawnLast24h = recentWithdrawals.reduce((sum, t) => sum + Number(t.amount), 0);
+      if (totalWithdrawnLast24h + numAmount > limits.maxDailyWithdrawalPerUser) {
+        const remaining = Math.max(0, limits.maxDailyWithdrawalPerUser - totalWithdrawnLast24h);
+        throw new Error(
+          `DAILY_LIMIT:Daily withdrawal limit of ₹${limits.maxDailyWithdrawalPerUser.toLocaleString('en-IN')} exceeded. You can withdraw up to ₹${remaining.toLocaleString('en-IN')} more today.`
+        );
+      }
+
       const wallet = await tx.wallet.findUnique({ where: { userId } });
       if (!wallet) {
         throw new Error('WALLET_NOT_FOUND');
@@ -76,6 +114,10 @@ export async function createRedeemRequest(req: AuthenticatedRequest, res: Respon
     }
     if (err?.message === 'INSUFFICIENT_BALANCE') {
       res.status(400).json({ success: false, message: 'Insufficient balance' });
+      return;
+    }
+    if (typeof err?.message === 'string' && err.message.startsWith('DAILY_LIMIT:')) {
+      res.status(400).json({ success: false, message: err.message.slice('DAILY_LIMIT:'.length) });
       return;
     }
     console.error('[Redeem] createRedeemRequest error:', err);

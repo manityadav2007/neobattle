@@ -10,12 +10,14 @@ export async function createUpiPayment(req: AuthenticatedRequest, res: Response)
   const { amount, tournamentId, utrNumber } = req.body;
   const userId = req.user!.id;
 
-  if (!amount || amount <= 0) {
-    res.status(400).json({ success: false, message: 'Invalid amount' });
+  const validation = validateAmount(amount);
+  if (!validation.valid) {
+    res.status(400).json({ success: false, message: validation.message || 'Invalid amount' });
     return;
   }
 
-  if (!utrNumber || utrNumber.trim().length < 4) {
+  const cleanUtr = typeof utrNumber === 'string' ? utrNumber.trim() : '';
+  if (!cleanUtr || cleanUtr.length < 4) {
     res.status(400).json({ success: false, message: 'Valid UTR/Transaction ID is required' });
     return;
   }
@@ -26,17 +28,36 @@ export async function createUpiPayment(req: AuthenticatedRequest, res: Response)
       res.status(404).json({ success: false, message: 'Tournament not found' });
       return;
     }
-    if (Number(tournament.entryFee) !== Number(amount)) {
+    if (Number(tournament.entryFee) !== validation.value) {
       res.status(400).json({ success: false, message: `Amount must match entry fee (₹${Number(tournament.entryFee)})` });
+      return;
+    }
+  } else {
+    const limits = getWalletLimits();
+    if (validation.value < limits.minDeposit || validation.value > limits.maxDeposit) {
+      res.status(400).json({
+        success: false,
+        message: `Deposit amount must be between ₹${limits.minDeposit} and ₹${limits.maxDeposit.toLocaleString('en-IN')}`,
+      });
       return;
     }
   }
 
-  const existing = await prisma.upiPayment.findFirst({
-    where: { utrNumber: utrNumber.trim(), status: 'PENDING' },
+  // Reject duplicate UTR across ALL statuses (not just PENDING)
+  const existingUpi = await prisma.upiPayment.findFirst({
+    where: { utrNumber: cleanUtr },
   });
-  if (existing) {
-    res.status(409).json({ success: false, message: 'This UTR number is already submitted and pending' });
+  if (existingUpi) {
+    res.status(409).json({ success: false, message: 'This UTR number has already been submitted' });
+    return;
+  }
+
+  const existingTx = await prisma.transaction.findFirst({
+    where: { reference: cleanUtr },
+    select: { id: true },
+  });
+  if (existingTx) {
+    res.status(409).json({ success: false, message: 'This UTR number has already been credited' });
     return;
   }
 
@@ -44,8 +65,8 @@ export async function createUpiPayment(req: AuthenticatedRequest, res: Response)
     data: {
       userId,
       tournamentId: tournamentId || null,
-      amount: new Decimal(amount),
-      utrNumber: utrNumber.trim(),
+      amount: new Decimal(validation.value),
+      utrNumber: cleanUtr,
     },
   });
 
@@ -113,6 +134,20 @@ export async function approveUpiPayment(req: AuthenticatedRequest, res: Response
       });
 
       if (payment.tournamentId) {
+        const tournament = await tx.tournament.findUnique({
+          where: { id: payment.tournamentId },
+          include: { _count: { select: { entries: true } } },
+        });
+        if (!tournament) {
+          throw new Error('TOURNAMENT_NOT_FOUND');
+        }
+        if (tournament.status !== 'REGISTRATION') {
+          throw new Error('TOURNAMENT_NOT_OPEN');
+        }
+        if (tournament._count.entries >= tournament.maxParticipants) {
+          throw new Error('TOURNAMENT_FULL');
+        }
+
         const existing = await tx.tournamentEntry.findUnique({
           where: { tournamentId_userId: { tournamentId: payment.tournamentId, userId: payment.userId } },
         });
@@ -126,12 +161,40 @@ export async function approveUpiPayment(req: AuthenticatedRequest, res: Response
           });
         }
       }
+
+      await tx.auditLog.create({
+        data: {
+          userId: reviewerId,
+          action: 'UPI_PAYMENT_APPROVED',
+          targetId: paymentId,
+          details: {
+            paymentId,
+            targetUserId: payment.userId,
+            amount: Number(payment.amount),
+            utrNumber: payment.utrNumber,
+            tournamentId: payment.tournamentId || null,
+            approvedAt: new Date().toISOString(),
+          },
+        },
+      });
     });
 
     res.json({ success: true, message: 'Payment approved' });
   } catch (err: any) {
     if (err?.message === 'ALREADY_PROCESSED') {
       res.status(409).json({ success: false, message: 'Payment has already been processed' });
+      return;
+    }
+    if (err?.message === 'TOURNAMENT_NOT_FOUND') {
+      res.status(404).json({ success: false, message: 'Tournament not found' });
+      return;
+    }
+    if (err?.message === 'TOURNAMENT_NOT_OPEN') {
+      res.status(400).json({ success: false, message: 'Tournament registration is closed; cannot enroll user' });
+      return;
+    }
+    if (err?.message === 'TOURNAMENT_FULL') {
+      res.status(400).json({ success: false, message: 'Tournament is full; cannot enroll user' });
       return;
     }
     console.error('[Payment] approveUpiPayment error:', err);
@@ -155,12 +218,41 @@ export async function rejectUpiPayment(req: AuthenticatedRequest, res: Response)
     return;
   }
 
-  await prisma.upiPayment.update({
-    where: { id: paymentId },
-    data: { status: 'REJECTED', reviewedBy: reviewerId, reviewedAt: new Date() },
-  });
+  try {
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.upiPayment.updateMany({
+        where: { id: paymentId, status: 'PENDING' },
+        data: { status: 'REJECTED', reviewedBy: reviewerId, reviewedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        throw new Error('ALREADY_PROCESSED');
+      }
 
-  res.json({ success: true, message: 'Payment rejected' });
+      await tx.auditLog.create({
+        data: {
+          userId: reviewerId,
+          action: 'UPI_PAYMENT_REJECTED',
+          targetId: paymentId,
+          details: {
+            paymentId,
+            targetUserId: payment.userId,
+            amount: Number(payment.amount),
+            utrNumber: payment.utrNumber,
+            rejectedAt: new Date().toISOString(),
+          },
+        },
+      });
+    });
+
+    res.json({ success: true, message: 'Payment rejected' });
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_PROCESSED') {
+      res.status(409).json({ success: false, message: 'Payment has already been processed' });
+      return;
+    }
+    console.error('[Payment] rejectUpiPayment error:', err);
+    res.status(500).json({ success: false, message: 'Failed to reject payment' });
+  }
 }
 
 export async function listPendingUpiPayments(_req: AuthenticatedRequest, res: Response): Promise<void> {

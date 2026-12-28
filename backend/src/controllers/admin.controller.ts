@@ -11,6 +11,7 @@ import { escrowService } from '../services/escrow.service';
 import { notificationService } from '../services/notification.service';
 import { fcmService, sanitizeInAppPath } from '../services/fcm.service';
 import { detectKillsForTestFeed, CropRegion } from '../services/killDetectionService';
+import { validateAmount } from '../config/walletLimits';
 
 function formatCurrency(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`;
@@ -270,6 +271,20 @@ export async function refundTournament(req: AuthenticatedRequest, res: Response)
     data: { status: TournamentStatus.CANCELLED },
   });
 
+  await prisma.auditLog.create({
+    data: {
+      userId: req.user!.id,
+      action: 'TOURNAMENT_REFUNDED',
+      targetId: tournamentId,
+      details: {
+        tournamentId,
+        refundedCount: results.filter((r) => r.success).length,
+        totalHeldEscrows: heldEscrows.length,
+        refundedAt: new Date().toISOString(),
+      },
+    },
+  }).catch((err) => console.error('[AuditLog] Failed to log tournament refund:', err));
+
   res.json({ success: true, message: 'Tournament refunded', data: results });
 }
 
@@ -324,6 +339,20 @@ export async function awardPrize(req: AuthenticatedRequest, res: Response): Prom
         amount: new Decimal(prizeAmount),
         description: `Prize money awarded for tournament: ${tournament.title}`,
         metadata: { tournamentId, awardedBy: req.user!.id },
+      },
+    }),
+    prisma.auditLog.create({
+      data: {
+        userId: req.user!.id,
+        action: 'FREE_TOURNAMENT_PRIZE_AWARDED',
+        targetId: tournamentId,
+        details: {
+          tournamentId,
+          recipientUserId: userId,
+          recipientUsername: winner.username,
+          amount: prizeAmount,
+          awardedAt: new Date().toISOString(),
+        },
       },
     }),
   ]);
@@ -445,13 +474,19 @@ export async function adjustWalletByUid(req: AuthenticatedRequest, res: Response
     return;
   }
 
-  const adjustAmount = Number(amount);
-  if (!Number.isFinite(adjustAmount) || adjustAmount === 0) {
+  const rawAmount = Number(amount);
+  if (!Number.isFinite(rawAmount) || rawAmount === 0) {
     res.status(400).json({ success: false, message: 'Amount must be a valid non-zero number' });
     return;
   }
-  const isCredit = adjustAmount > 0;
-  const absDecimal = new Decimal(Math.abs(adjustAmount).toFixed(2));
+  const absValidation = validateAmount(Math.abs(rawAmount));
+  if (!absValidation.valid) {
+    res.status(400).json({ success: false, message: absValidation.message || 'Amount must have at most 2 decimal places' });
+    return;
+  }
+  const isCredit = rawAmount > 0;
+  const roundedAbs = absValidation.value;
+  const absDecimal = new Decimal(roundedAbs.toFixed(2));
 
   try {
     await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -479,16 +514,32 @@ export async function adjustWalletByUid(req: AuthenticatedRequest, res: Response
           userId: user.id,
           type: isCredit ? TransactionType.DEPOSIT : TransactionType.WITHDRAWAL,
           status: TransactionStatus.COMPLETED,
-          amount: new Decimal(Math.abs(adjustAmount)),
+          amount: absDecimal,
           description: reason || `Admin ${isCredit ? 'credit' : 'debit'} adjustment (UID: ${uid})`,
           metadata: { adjustedBy: req.user!.id, isAdminAdjustment: true, userUid: uid },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: isCredit ? 'WALLET_ADMIN_CREDIT' : 'WALLET_ADMIN_DEBIT',
+          targetId: user.id,
+          details: {
+            targetUserId: user.id,
+            targetUid: user.uid,
+            targetUsername: user.username,
+            amount: isCredit ? roundedAbs : -roundedAbs,
+            reason: reason || null,
+            adjustedAt: new Date().toISOString(),
+          },
         },
       });
     });
 
     res.json({
       success: true,
-      message: `₹${Math.abs(adjustAmount)} ${isCredit ? 'credited to' : 'debited from'} ${user.username} (${user.uid})`,
+      message: `₹${roundedAbs} ${isCredit ? 'credited to' : 'debited from'} ${user.username} (${user.uid})`,
     });
   } catch (err: any) {
     console.error('[Admin] adjustWalletByUid error:', err);
@@ -510,13 +561,19 @@ export async function adjustWallet(req: AuthenticatedRequest, res: Response): Pr
     return;
   }
 
-  const adjustAmount = Number(amount);
-  if (!Number.isFinite(adjustAmount) || adjustAmount === 0) {
+  const rawAmount = Number(amount);
+  if (!Number.isFinite(rawAmount) || rawAmount === 0) {
     res.status(400).json({ success: false, message: 'Amount must be a valid non-zero number' });
     return;
   }
-  const isCredit = adjustAmount > 0;
-  const absDecimal = new Decimal(Math.abs(adjustAmount).toFixed(2));
+  const absValidation = validateAmount(Math.abs(rawAmount));
+  if (!absValidation.valid) {
+    res.status(400).json({ success: false, message: absValidation.message || 'Amount must have at most 2 decimal places' });
+    return;
+  }
+  const isCredit = rawAmount > 0;
+  const roundedAbs = absValidation.value;
+  const absDecimal = new Decimal(roundedAbs.toFixed(2));
   const targetUserId = user.id;
 
   try {
@@ -545,16 +602,32 @@ export async function adjustWallet(req: AuthenticatedRequest, res: Response): Pr
           userId: targetUserId,
           type: isCredit ? TransactionType.DEPOSIT : TransactionType.WITHDRAWAL,
           status: TransactionStatus.COMPLETED,
-          amount: new Decimal(Math.abs(adjustAmount)),
+          amount: absDecimal,
           description: reason || `Admin ${isCredit ? 'credit' : 'debit'} adjustment`,
           metadata: { adjustedBy: req.user!.id, isAdminAdjustment: true, userUid: user.uid },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: req.user!.id,
+          action: isCredit ? 'WALLET_ADMIN_CREDIT' : 'WALLET_ADMIN_DEBIT',
+          targetId: targetUserId,
+          details: {
+            targetUserId,
+            targetUid: user.uid,
+            targetUsername: user.username,
+            amount: isCredit ? roundedAbs : -roundedAbs,
+            reason: reason || null,
+            adjustedAt: new Date().toISOString(),
+          },
         },
       });
     });
 
     res.json({
       success: true,
-      message: `₹${Math.abs(adjustAmount)} ${isCredit ? 'credited to' : 'debited from'} ${user.username} (${user.uid})`,
+      message: `₹${roundedAbs} ${isCredit ? 'credited to' : 'debited from'} ${user.username} (${user.uid})`,
     });
   } catch (err: any) {
     console.error('[Admin] adjustWallet error:', err);
@@ -966,24 +1039,16 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
 
   try {
     const result = await prisma.$transaction(async (txClient) => {
-      // 1. Try to find and lock Transaction row with FOR UPDATE
+      // 1. Lock Transaction row with FOR UPDATE (fail closed if DB lock fails)
       let lockedTx: any = null;
-      try {
-        const rows = await txClient.$queryRaw<any[]>`
-          SELECT id, status, type, amount, "walletId", "userId", reference, description, metadata
-          FROM "Transaction"
-          WHERE id = ${id}
-          FOR UPDATE;
-        `;
-        if (rows && rows.length > 0) {
-          lockedTx = rows[0];
-        }
-      } catch (_) {
-        // Mock fallback for unit test environments
-        lockedTx = await txClient.transaction.findUnique({
-          where: { id },
-          select: { id: true, status: true, type: true, amount: true, walletId: true, userId: true, reference: true, description: true, metadata: true },
-        });
+      const txRows = await txClient.$queryRaw<any[]>`
+        SELECT id, status, type, amount, "walletId", "userId", reference, description, metadata
+        FROM "Transaction"
+        WHERE id = ${id}
+        FOR UPDATE;
+      `;
+      if (txRows && txRows.length > 0) {
+        lockedTx = txRows[0];
       }
 
       if (lockedTx && lockedTx.type === TransactionType.WITHDRAWAL) {
@@ -1007,14 +1072,20 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
             ...(giftCode ? { giftCode: giftCode.trim() } : {}),
           };
 
-          const updatedTx = await txClient.transaction.update({
-            where: { id: lockedTx.id },
+          const claimTx = await txClient.transaction.updateMany({
+            where: { id: lockedTx.id, status: TransactionStatus.PENDING },
             data: {
               status: TransactionStatus.COMPLETED,
               reference: ref,
               metadata: updatedMeta,
             },
           });
+          if (claimTx.count === 0) {
+            const err: any = new Error('Withdrawal has already been processed');
+            err.statusCode = 409;
+            throw err;
+          }
+          const updatedTx = { ...lockedTx, status: TransactionStatus.COMPLETED, reference: ref, metadata: updatedMeta };
 
           // Sync linked RedeemRequest inside the exact same atomic transaction
           if (linkedRedeemId) {
@@ -1054,31 +1125,36 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
         if (status === 'REJECTED') {
           const reason = rejectionReason?.trim() || 'Withdrawal rejected by administrator';
 
-          // Lock wallet row for update
-          try {
-            await txClient.$queryRaw`
-              SELECT id, balance FROM "Wallet" WHERE id = ${lockedTx.walletId} FOR UPDATE;
-            `;
-          } catch (_) {}
+          // Lock wallet row for update (fail closed on lock error)
+          await txClient.$queryRaw`
+            SELECT id, balance FROM "Wallet" WHERE id = ${lockedTx.walletId} FOR UPDATE;
+          `;
+
+          // Atomically claim PENDING withdrawal before refunding balance
+          const updatedMeta = {
+            ...meta,
+            rejectedBy: adminId,
+            rejectedAt: new Date().toISOString(),
+            rejectionReason: reason,
+          };
+          const claimReject = await txClient.transaction.updateMany({
+            where: { id: lockedTx.id, status: TransactionStatus.PENDING },
+            data: {
+              status: TransactionStatus.CANCELLED,
+              metadata: updatedMeta,
+            },
+          });
+          if (claimReject.count === 0) {
+            const err: any = new Error('Withdrawal has already been processed');
+            err.statusCode = 409;
+            throw err;
+          }
+          const updatedTx = { ...lockedTx, status: TransactionStatus.CANCELLED, metadata: updatedMeta };
 
           // Refund the wallet balance exactly once
           await txClient.wallet.update({
             where: { id: lockedTx.walletId },
             data: { balance: { increment: lockedTx.amount } },
-          });
-
-          // Mark withdrawal transaction as CANCELLED
-          const updatedTx = await txClient.transaction.update({
-            where: { id: lockedTx.id },
-            data: {
-              status: TransactionStatus.CANCELLED,
-              metadata: {
-                ...meta,
-                rejectedBy: adminId,
-                rejectedAt: new Date().toISOString(),
-                rejectionReason: reason,
-              },
-            },
           });
 
           // Create REFUND transaction
@@ -1129,20 +1205,16 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
         }
       }
 
-      // 2. If not a Transaction, check if it's a RedeemRequest
+      // 2. If not a Transaction, check if it's a RedeemRequest (fail closed on lock error)
       let lockedRedeem: any = null;
-      try {
-        const rows = await txClient.$queryRaw<any[]>`
-          SELECT id, status, amount, "userId", type, "accountDetails"
-          FROM "RedeemRequest"
-          WHERE id = ${id}
-          FOR UPDATE;
-        `;
-        if (rows && rows.length > 0) {
-          lockedRedeem = rows[0];
-        }
-      } catch (_) {
-        lockedRedeem = await txClient.redeemRequest.findUnique({ where: { id } });
+      const redeemRows = await txClient.$queryRaw<any[]>`
+        SELECT id, status, amount, "userId", type, "accountDetails"
+        FROM "RedeemRequest"
+        WHERE id = ${id}
+        FOR UPDATE;
+      `;
+      if (redeemRows && redeemRows.length > 0) {
+        lockedRedeem = redeemRows[0];
       }
 
       if (lockedRedeem) {
@@ -1153,8 +1225,8 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
         }
 
         if (status === 'COMPLETED' || status === 'APPROVED') {
-          await txClient.redeemRequest.update({
-            where: { id: lockedRedeem.id },
+          const claimRedeem = await txClient.redeemRequest.updateMany({
+            where: { id: lockedRedeem.id, status: RedeemStatus.PENDING },
             data: {
               status: status === 'APPROVED' ? RedeemStatus.APPROVED : RedeemStatus.COMPLETED,
               giftCode: giftCode?.trim() || null,
@@ -1162,23 +1234,36 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
               reviewedAt: new Date(),
             },
           });
+          if (claimRedeem.count === 0) {
+            const err: any = new Error('Redeem request has already been processed');
+            err.statusCode = 409;
+            throw err;
+          }
 
-          // Sync any linked Transaction
-          await txClient.transaction.updateMany({
+          // Sync any linked Transaction while preserving existing metadata (e.g. redeemRequestId)
+          const linkedTxs = await txClient.transaction.findMany({
             where: {
               type: TransactionType.WITHDRAWAL,
               status: TransactionStatus.PENDING,
               metadata: { path: ['redeemRequestId'], equals: lockedRedeem.id },
             },
-            data: {
-              status: TransactionStatus.COMPLETED,
-              metadata: {
-                approvedBy: adminId,
-                approvedAt: new Date().toISOString(),
-                giftCode: giftCode?.trim() || null,
-              },
-            },
+            select: { id: true, metadata: true },
           });
+          for (const lt of linkedTxs) {
+            const prevMeta = typeof lt.metadata === 'object' && lt.metadata !== null ? (lt.metadata as Record<string, any>) : {};
+            await txClient.transaction.updateMany({
+              where: { id: lt.id, status: TransactionStatus.PENDING },
+              data: {
+                status: TransactionStatus.COMPLETED,
+                metadata: {
+                  ...prevMeta,
+                  approvedBy: adminId,
+                  approvedAt: new Date().toISOString(),
+                  giftCode: giftCode?.trim() || null,
+                },
+              },
+            });
+          }
 
           return {
             type: 'REDEEM_REQUEST',
@@ -1191,8 +1276,8 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
 
         if (status === 'REJECTED') {
           const reason = rejectionReason?.trim() || 'Request denied by admin';
-          await txClient.redeemRequest.update({
-            where: { id: lockedRedeem.id },
+          const claimRedeemReject = await txClient.redeemRequest.updateMany({
+            where: { id: lockedRedeem.id, status: RedeemStatus.PENDING },
             data: {
               status: RedeemStatus.REJECTED,
               rejectionReason: reason,
@@ -1200,14 +1285,17 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
               reviewedAt: new Date(),
             },
           });
+          if (claimRedeemReject.count === 0) {
+            const err: any = new Error('Redeem request has already been processed');
+            err.statusCode = 409;
+            throw err;
+          }
 
           const wallet = await txClient.wallet.findUnique({ where: { userId: lockedRedeem.userId } });
           if (wallet) {
-            try {
-              await txClient.$queryRaw`
-                SELECT id, balance FROM "Wallet" WHERE id = ${wallet.id} FOR UPDATE;
-              `;
-            } catch (_) {}
+            await txClient.$queryRaw`
+              SELECT id, balance FROM "Wallet" WHERE id = ${wallet.id} FOR UPDATE;
+            `;
 
             await txClient.wallet.update({
               where: { id: wallet.id },
@@ -1227,18 +1315,30 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
             });
           }
 
-          // Sync any linked Transaction
-          await txClient.transaction.updateMany({
+          // Sync any linked Transaction while preserving existing metadata (e.g. redeemRequestId)
+          const linkedTxs = await txClient.transaction.findMany({
             where: {
               type: TransactionType.WITHDRAWAL,
               status: TransactionStatus.PENDING,
               metadata: { path: ['redeemRequestId'], equals: lockedRedeem.id },
             },
-            data: {
-              status: TransactionStatus.CANCELLED,
-              metadata: { rejectionReason: reason },
-            },
+            select: { id: true, metadata: true },
           });
+          for (const lt of linkedTxs) {
+            const prevMeta = typeof lt.metadata === 'object' && lt.metadata !== null ? (lt.metadata as Record<string, any>) : {};
+            await txClient.transaction.updateMany({
+              where: { id: lt.id, status: TransactionStatus.PENDING },
+              data: {
+                status: TransactionStatus.CANCELLED,
+                metadata: {
+                  ...prevMeta,
+                  rejectedBy: adminId,
+                  rejectedAt: new Date().toISOString(),
+                  rejectionReason: reason,
+                },
+              },
+            });
+          }
 
           return {
             type: 'REDEEM_REQUEST',
@@ -1255,6 +1355,31 @@ export async function reviewWithdrawal(req: AuthenticatedRequest, res: Response)
       notFoundErr.statusCode = 404;
       throw notFoundErr;
     });
+
+    // Write audit log immediately after commit
+    await prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action:
+          result.action === 'COMPLETED'
+            ? result.type === 'TRANSACTION'
+              ? 'WITHDRAWAL_APPROVED'
+              : 'REDEEM_APPROVED'
+            : result.type === 'TRANSACTION'
+            ? 'WITHDRAWAL_REJECTED'
+            : 'REDEEM_REJECTED',
+        targetId: result.type === 'TRANSACTION' ? result.tx.id : result.withdrawalId,
+        details: {
+          recordType: result.type,
+          targetUserId: result.userId,
+          amount: result.amount,
+          action: result.action,
+          reference: (result as any).reference || null,
+          reason: (result as any).reason || null,
+          reviewedAt: new Date().toISOString(),
+        },
+      },
+    }).catch((err) => console.error('[AuditLog] Failed to log withdrawal review:', err));
 
     // Send notifications outside transaction
     if (result.type === 'TRANSACTION') {

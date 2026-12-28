@@ -633,33 +633,12 @@ export async function viewFallbackScreenshot(req: AuthenticatedRequest, res: Res
 }
 
 /**
- * Legacy deposit request creation (maintained for backward compatibility).
+ * Legacy deposit request creation — disabled (410 Gone).
+ * Use /api/payments/deposit/initiate + /api/deposits/claim instead.
  */
-export async function createDepositRequest(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const { amount, screenshotUrl } = req.body;
-  const userId = req.user!.id;
-
-  if (!amount || amount <= 0) {
-    res.status(400).json({ success: false, message: 'Invalid amount' });
-    return;
-  }
-
-  if (!screenshotUrl) {
-    res.status(400).json({ success: false, message: 'Payment screenshot URL is required' });
-    return;
-  }
-
-  const request = await prisma.depositRequest.create({
-    data: {
-      userId,
-      amount: new Decimal(amount),
-      screenshotUrl,
-    },
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Deposit request submitted for admin approval',
-    data: request,
+export async function createDepositRequest(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.status(410).json({
+    success: false,
+    message: 'This legacy deposit endpoint is disabled. Please use /api/payments/deposit/initiate and /api/deposits/claim.',
   });
 }
