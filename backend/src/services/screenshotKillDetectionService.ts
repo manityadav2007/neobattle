@@ -151,10 +151,12 @@ export function calculateSimilarity(s1: string, s2: string): number {
 
 /**
  * Merges rows across multiple scrolled screenshots by player identity (normalized name or truncated prefix),
- * NEVER collapsing distinct players solely because both screenshots start numbering at slot 1.
+ * keeping the higher kill count and fuller/non-truncated name for overlapping players between screenshots.
+ * - Distinct players in separate screenshots are NOT overwritten just because both start at slot 1.
+ * - Identical normalized names within the SAME screenshot are kept separate so duplicates are never lost.
  */
 export function mergeScoreboardRows(rowSets: ScoreboardRow[][]): ScoreboardRow[] {
-  const merged: ScoreboardRow[] = [];
+  const merged: Array<ScoreboardRow & { seenInSets: Set<number> }> = [];
 
   const isTruncatedName = (raw: string) =>
     raw.includes('...') || raw.endsWith('..') || raw.endsWith('…');
@@ -175,14 +177,18 @@ export function mergeScoreboardRows(rowSets: ScoreboardRow[][]): ScoreboardRow[]
     return false;
   };
 
-  for (const rows of rowSets) {
+  for (let setIdx = 0; setIdx < rowSets.length; setIdx++) {
+    const rows = rowSets[setIdx];
     for (const r of rows) {
       if (!r || typeof r.slot !== 'number' || !r.name) continue;
       const cleanName = String(r.name).trim();
       const rowKills = Math.max(0, Number(r.kills) || 0);
       const rowGreyed = Boolean(r.greyed);
 
-      const existingIdx = merged.findIndex((m) => isSamePlayer(m.name, cleanName));
+      // Only merge with a row from a DIFFERENT screenshot to preserve duplicate IGNs inside the same scoreboard
+      const existingIdx = merged.findIndex(
+        (m) => !m.seenInSets.has(setIdx) && isSamePlayer(m.name, cleanName)
+      );
 
       if (existingIdx === -1) {
         merged.push({
@@ -190,25 +196,34 @@ export function mergeScoreboardRows(rowSets: ScoreboardRow[][]): ScoreboardRow[]
           name: cleanName,
           kills: rowKills,
           greyed: rowGreyed,
+          seenInSets: new Set([setIdx]),
         });
       } else {
         const existing = merged[existingIdx];
         const kills = Math.max(existing.kills, rowKills);
+        const existingTrunc = isTruncatedName(existing.name);
+        const newTrunc = isTruncatedName(cleanName);
         const preferredName =
-          isTruncatedName(existing.name) && !isTruncatedName(cleanName)
+          existingTrunc && !newTrunc
+            ? cleanName
+            : !existingTrunc && !newTrunc && cleanName.length > existing.name.length
             ? cleanName
             : existing.name;
+        existing.seenInSets.add(setIdx);
         merged[existingIdx] = {
           slot: Math.min(existing.slot, r.slot),
           name: preferredName,
           kills,
           greyed: Boolean(existing.greyed && rowGreyed),
+          seenInSets: existing.seenInSets,
         };
       }
     }
   }
 
-  return merged.sort((a, b) => a.slot - b.slot);
+  return merged
+    .map(({ seenInSets: _seen, ...row }) => row)
+    .sort((a, b) => a.slot - b.slot);
 }
 
 /**
@@ -225,9 +240,33 @@ export function matchRowsToCandidates(
   const matchedPlayers: MatchedPlayerResult[] = [];
   const assignedCandidateIds = new Set<string>();
 
+  // Detect duplicate normalized IGNs across distinct registered players in the tournament
+  const normNameToCandidateIds = new Map<string, Set<string>>();
+  for (const cand of candidates) {
+    const ignNames = [cand.inGameNickname, cand.ign, cand.username].filter(Boolean) as string[];
+    for (const raw of ignNames) {
+      const norm = normalizePlayerName(raw);
+      if (!norm) continue;
+      let ids = normNameToCandidateIds.get(norm);
+      if (!ids) {
+        ids = new Set<string>();
+        normNameToCandidateIds.set(norm, ids);
+      }
+      ids.add(cand.id);
+    }
+  }
+  const duplicateNormalizedNames = new Set<string>();
+  for (const [norm, ids] of normNameToCandidateIds.entries()) {
+    if (ids.size > 1) {
+      duplicateNormalizedNames.add(norm);
+    }
+  }
+
   for (const row of rows) {
     const rawName = row.name || '';
     const isTruncated = rawName.includes('...') || rawName.endsWith('..') || rawName.endsWith('…');
+    const normRowName = normalizePlayerName(rawName.replace(/\.{2,}|…$/g, '').trim());
+    const hasDuplicateRosterName = Boolean(normRowName) && duplicateNormalizedNames.has(normRowName);
 
     // Score all candidates
     const scoredCandidates: Array<{ candidate: PlayerCandidate; score: number }> = [];
@@ -257,6 +296,7 @@ export function matchRowsToCandidates(
     const second = scoredCandidates[1];
 
     const isAmbiguous =
+      hasDuplicateRosterName ||
       Boolean(top && second && Math.abs(top.score - second.score) < 0.1 && top.score >= 0.7);
 
     // Auto-assignment threshold
@@ -304,9 +344,11 @@ export function matchRowsToCandidates(
         isAmbiguous,
         needsManualReview: true,
         manualReason: isTruncated
-          ? 'Truncated name (...)'
+          ? 'Truncated name (...) — Manual Review Required'
+          : hasDuplicateRosterName
+          ? 'Duplicate normalized In-Game Name in roster (ambiguous) — Manual Review Required'
           : isAmbiguous
-          ? 'Multiple candidate players matched (ambiguous)'
+          ? 'Multiple candidate players matched (ambiguous) — Manual Review Required'
           : 'Low similarity score — unassigned',
         potentialMatches: scoredCandidates.slice(0, 4).map((sc) => ({
           id: sc.candidate.id,
