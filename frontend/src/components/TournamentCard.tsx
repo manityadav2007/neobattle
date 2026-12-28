@@ -47,6 +47,8 @@ export default function TournamentCard({ tournament, index = 0 }: TournamentCard
         <img
           src={theme.image}
           alt={theme.label}
+          loading="lazy"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover opacity-40 group-hover:opacity-55 transition-opacity duration-500"
         />
       )}

@@ -6,7 +6,7 @@ import { ChevronRight, BarChart3, Flame, Timer, Users, Trophy, DollarSign, Activ
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { statsApi, userApi, formatCurrency, type PlatformStats, type UserStats } from '@/lib/services';
-import { getErrorMessage } from '@/lib/api';
+import { getErrorMessage, isAuthenticated } from '@/lib/api';
 import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 import LeagueBadge from '@/components/LeagueBadge';
 
@@ -38,7 +38,7 @@ export default function StatsPage() {
         setStats(next);
         if (next) setCachedData('stats:platform', next);
       }),
-      user
+      user || isAuthenticated()
         ? fetchDeduped('user:stats', () => userApi.stats())
             .then((res) => {
               const next = res.data || null;

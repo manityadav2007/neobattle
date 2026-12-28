@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTournaments } from '@/hooks/useTournaments';
+import { isAuthenticated } from '@/lib/api';
 import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 import HomeLeaderboardTop3 from './HomeLeaderboardTop3';
 import {
@@ -97,8 +98,11 @@ export default function AppHomeScreen() {
     }
   }, []);
 
+  const hasToken = isAuthenticated();
+
+  // Start /tournaments/my in parallel with /auth/me on cold start (do not block on authLoading)
   useEffect(() => {
-    if (!user?.id) {
+    if (!user?.id && !hasToken) {
       setMyEntries([]);
       setMyLoading(false);
       return;
@@ -131,7 +135,7 @@ export default function AppHomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, hasToken]);
 
   const upcoming = useMemo(
     () => tournaments.filter((t) => t.status === 'REGISTRATION' && !isTournamentEnded(t)),
@@ -222,6 +226,8 @@ export default function AppHomeScreen() {
                   <img
                     src={mapImage}
                     alt={theme.label}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = DEFAULT_MAP_IMAGE;
                     }}
@@ -468,6 +474,8 @@ function CompactTournamentCard({
         <img
           src={mapImage}
           alt={theme.label}
+          loading="lazy"
+          decoding="async"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).src = DEFAULT_MAP_IMAGE;
           }}

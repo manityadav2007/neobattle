@@ -38,8 +38,9 @@ export default function DashboardPage() {
     if (!loading && !user && !isAuthenticated()) router.push('/login');
   }, [user, loading, router]);
 
+  // Fetch team and user stats in parallel with /auth/me on cold start
   useEffect(() => {
-    if (!user) return;
+    if (!user && !isAuthenticated()) return;
 
     const cachedTeam = getCachedData<Team | null>('team:my');
     const cachedStats = getCachedData<UserStats>('user:stats');
