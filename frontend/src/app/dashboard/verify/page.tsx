@@ -161,37 +161,37 @@ export default function VerifyPage() {
             </div>
 
             <dl className="space-y-3 mb-6">
-              <div className="flex justify-between py-2 border-b border-white/5">
-                <dt className="text-sm text-zinc-400">Free Fire UID</dt>
-                <dd className="text-sm font-mono text-white">{linkStatus.freeFireUid}</dd>
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                <dt className="text-sm text-zinc-400 shrink-0">Free Fire UID</dt>
+                <dd className="text-sm font-mono text-white text-right truncate">{linkStatus.freeFireUid}</dd>
               </div>
-              <div className="flex justify-between py-2 border-b border-white/5">
-                <dt className="text-sm text-zinc-400">In-Game Name</dt>
-                <dd className="text-sm font-medium text-white">{linkStatus.inGameNickname || '—'}</dd>
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                <dt className="text-sm text-zinc-400 shrink-0">In-Game Name</dt>
+                <dd className="text-sm font-medium text-white text-right truncate">{linkStatus.inGameNickname || '—'}</dd>
               </div>
-              <div className="flex justify-between py-2 border-b border-white/5">
-                <dt className="text-sm text-zinc-400">Level</dt>
-                <dd className="text-sm font-medium text-white">{linkStatus.inGameLevel ?? '—'}</dd>
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                <dt className="text-sm text-zinc-400 shrink-0">Level</dt>
+                <dd className="text-sm font-medium text-white text-right">{linkStatus.inGameLevel ?? '—'}</dd>
               </div>
-              <div className="flex justify-between py-2 border-b border-white/5">
-                <dt className="text-sm text-zinc-400">Region</dt>
-                <dd className="text-sm text-white">{linkStatus.freeFireRegion === 'IND' ? 'India (IND)' : (linkStatus.freeFireRegion || 'India (IND)')}</dd>
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                <dt className="text-sm text-zinc-400 shrink-0">Region</dt>
+                <dd className="text-sm text-white text-right">{linkStatus.freeFireRegion === 'IND' ? 'India (IND)' : (linkStatus.freeFireRegion || 'India (IND)')}</dd>
               </div>
             </dl>
 
             {/* Refresh button */}
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-zinc-500 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                Last synced: {formatSyncTime(linkStatus.lastSyncedAt)}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+              <p className="text-xs text-zinc-500 flex items-center gap-1.5 min-w-0">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Last synced: {formatSyncTime(linkStatus.lastSyncedAt)}</span>
               </p>
               {linkStatus.nextRefreshAvailableInHours !== null && linkStatus.remainingRefreshes === 0 ? (
-                <div className="text-right">
-                  <button disabled className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 text-zinc-500 text-sm font-medium cursor-not-allowed opacity-60">
-                    <RefreshCw className="w-4 h-4" />
+                <div className="flex flex-col items-start sm:items-end shrink-0">
+                  <button disabled className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/5 text-zinc-500 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-not-allowed opacity-60">
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                     Refresh (0 left today)
                   </button>
-                  <p className="text-xs text-zinc-500 mt-1">
+                  <p className="text-xs text-zinc-500 mt-1 whitespace-nowrap">
                     Next refresh in {linkStatus.nextRefreshAvailableInHours}h
                   </p>
                 </div>
@@ -199,9 +199,9 @@ export default function VerifyPage() {
                 <button
                   onClick={handleRefresh}
                   disabled={refreshing}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-fire-500/15 text-fire-400 text-sm font-medium hover:bg-fire-500/25 transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-fire-500/15 text-fire-400 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 self-start sm:self-auto hover:bg-fire-500/25 transition-colors disabled:opacity-50"
                 >
-                  {refreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  {refreshing ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <RefreshCw className="w-3.5 h-3.5 shrink-0" />}
                   Refresh ({linkStatus.remainingRefreshes} left today)
                 </button>
               )}

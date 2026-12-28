@@ -326,9 +326,9 @@ export default function DashboardPage() {
                 if (!item) return null;
                 if (item.editable) {
                   return (
-                    <div key={item.label} className="flex justify-between py-2 border-b border-white/5">
-                      <dt className="text-sm text-zinc-400">{item.label}</dt>
-                      <dd className="text-sm font-medium text-white flex items-center gap-1.5">
+                    <div key={item.label} className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                      <dt className="text-sm text-zinc-400 shrink-0">{item.label}</dt>
+                      <dd className="text-sm font-medium text-white flex items-center gap-1.5 min-w-0 justify-end">
                         {editingUsername ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -397,10 +397,10 @@ export default function DashboardPage() {
                 }
                 const label = Array.isArray(item) ? item[0] : (item?.label || '');
                 const value = Array.isArray(item) ? item[1] : (item?.value ?? '—');
-                return (
-                  <div key={label} className="flex justify-between py-2 border-b border-white/5">
-                    <dt className="text-sm text-zinc-400">{label}</dt>
-                    <dd className="text-sm font-medium text-white flex items-center gap-1">
+                  return (
+                    <div key={label} className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
+                      <dt className="text-sm text-zinc-400 shrink-0">{label}</dt>
+                      <dd className="text-sm font-medium text-white flex items-center gap-1 min-w-0 truncate justify-end">
                       {String(value ?? '—')}
                       {label === 'IGN' && user.ign && (
                         <CheckCircle className="w-3.5 h-3.5 text-green-400" />

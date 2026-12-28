@@ -14,7 +14,6 @@ import {
   Clock,
   Check,
   Wallet,
-  Sparkles,
   ChevronRight,
   CreditCard,
   Info,
@@ -251,6 +250,31 @@ function DepositContent() {
     const resumeId = searchParams.get('resume');
 
     if (resumeId) {
+      // Check if Wallet page already generated and prefetched this order for zero-flash transition
+      try {
+        const prefetchedKey = `nb_prefetched_deposit:${resumeId}`;
+        const rawPrefetched = window.sessionStorage.getItem(prefetchedKey);
+        if (rawPrefetched) {
+          window.sessionStorage.removeItem(prefetchedKey);
+          const prefetched = JSON.parse(rawPrefetched) as DynamicDepositOrder;
+          if (prefetched && prefetched.transactionId === resumeId) {
+            const targetExpiry = prefetched.expiresAt || prefetched.timerExpiresAt;
+            const remainingMs = computeRemainingMs(targetExpiry);
+            setOrder(prefetched);
+            setCreditedAmount(prefetched.requestedAmount);
+            if (remainingMs > 0) {
+              setTimeLeft(Math.floor(remainingMs / 1000));
+              setIsTimerExpired(false);
+            } else {
+              setIsTimerExpired(true);
+              setTimeLeft(0);
+            }
+            setCheckingActive(false);
+            return;
+          }
+        }
+      } catch {}
+
       // User tapped a pending item in Transaction History
       const fetchResumable = async () => {
         try {
@@ -552,7 +576,7 @@ function DepositContent() {
     <div className="min-h-[85vh] flex flex-col justify-center items-center py-10 px-4 sm:px-6">
       <div className="w-full max-w-lg mx-auto">
         {/* Header Badge */}
-        <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="mb-6 flex items-center justify-start gap-3">
           <button
             type="button"
             onClick={() => {
@@ -564,10 +588,6 @@ function DepositContent() {
             <Receipt className="w-3.5 h-3.5 text-blue-400" />
             My Claims
           </button>
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold">
-            <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-            Instant Verification
-          </div>
         </div>
 
         {/* ==================================================== */}
@@ -742,12 +762,6 @@ function DepositContent() {
               <div className="flex flex-col items-center justify-center my-4">
                 <div className="p-1 rounded-2xl bg-gradient-to-br from-blue-500/30 via-white/10 to-orange-500/30 shadow-2xl">
                   <div className="bg-[#0f1017] rounded-xl p-4 flex flex-col items-center border border-white/5">
-                    {/* Badge inside QR card */}
-                    <div className="mb-3 px-3.5 py-1 rounded-full bg-white/5 border border-white/10 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-300">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                      <span>Exact Amount: <strong className="text-white font-mono">{formatCurrency(order.actualQrAmount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                    </div>
-
                     {/* QR Code itself */}
                     <div className="p-3 bg-white rounded-xl shadow-inner flex items-center justify-center">
                       <img
@@ -802,7 +816,7 @@ function DepositContent() {
                   <button
                     type="button"
                     onClick={handleCancelOrder}
-                    className="w-full text-center py-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition-colors"
+                    className="w-full py-3 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/15 hover:border-white/25 text-xs sm:text-sm font-semibold text-zinc-200 hover:text-white transition-all active:scale-[0.98]"
                   >
                     Cancel &amp; Choose Different Amount
                   </button>
@@ -892,6 +906,18 @@ function DepositContent() {
                 <ShieldCheck className="w-3.5 h-3.5 text-blue-400/80" />
                 <span>Instant automated verification • 24/7 wallet credit</span>
               </div>
+            </motion.div>
+          ) : loading && initialAmount > 0 && !order ? (
+            <motion.div
+              key="generating-card"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="glass-card rounded-2xl p-10 border border-white/10 text-center shadow-2xl flex flex-col items-center gap-3"
+            >
+              <Loader2 className="w-8 h-8 text-blue-400 animate-spin" />
+              <p className="text-sm font-semibold text-white">Generating Payment QR...</p>
+              <p className="text-xs text-zinc-400">Please wait while we prepare your UPI QR code.</p>
             </motion.div>
           ) : (
             /* ==================================================== */

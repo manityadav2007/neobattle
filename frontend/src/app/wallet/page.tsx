@@ -10,7 +10,7 @@ import {
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { useWallet } from '@/hooks/useWallet';
-import { walletApi, formatCurrency, formatDate, WalletLimits } from '@/lib/services';
+import { dynamicDepositApi, walletApi, formatCurrency, formatDate, WalletLimits } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 
@@ -30,6 +30,8 @@ export default function WalletPage() {
   const { wallet, loading, error, refetch } = useWallet();
   const [amount, setAmount] = useState('');
   const [message, setMessage] = useState('');
+  const [depositApiError, setDepositApiError] = useState('');
+  const [initiatingDeposit, setInitiatingDeposit] = useState(false);
   const [limits, setLimits] = useState<WalletLimits>(
     () => getMemoryCache<WalletLimits>('wallet:limits') ?? DEFAULT_LIMITS
   );
@@ -113,6 +115,38 @@ export default function WalletPage() {
 
   const isDepositValid = isAmountEntered && !depositError;
   const isWithdrawValid = isAmountEntered && !withdrawError;
+
+  const handleDepositClick = async () => {
+    if (!isDepositValid || initiatingDeposit) return;
+    setInitiatingDeposit(true);
+    setDepositApiError('');
+    setMessage('');
+    let navigating = false;
+    try {
+      const res = await dynamicDepositApi.initiate(numAmount);
+      if (res.success && res.data) {
+        try {
+          window.sessionStorage.setItem(
+            `nb_prefetched_deposit:${res.data.transactionId}`,
+            JSON.stringify(res.data)
+          );
+        } catch {}
+        try {
+          localStorage.setItem('firearena_deposit_order', JSON.stringify(res.data));
+        } catch {}
+        navigating = true;
+        router.push(`/wallet/deposit?resume=${encodeURIComponent(res.data.transactionId)}`);
+        return;
+      }
+      setDepositApiError(res.message || 'Unable to generate payment QR. Please try again.');
+    } catch (err) {
+      setDepositApiError(getErrorMessage(err) || 'High network traffic right now. Please try again in a moment.');
+    } finally {
+      if (!navigating) {
+        setInitiatingDeposit(false);
+      }
+    }
+  };
 
   const openWithdrawModal = () => {
     if (!isWithdrawValid) {
@@ -212,7 +246,7 @@ export default function WalletPage() {
             <input
               type="number"
               value={amount}
-              onChange={(e) => { setAmount(e.target.value); setMessage(''); }}
+              onChange={(e) => { setAmount(e.target.value); setMessage(''); setDepositApiError(''); }}
               className="input-field flex-1 px-4 py-3 rounded-lg text-white"
               placeholder="Amount (₹)"
               min={limits.minDeposit}
@@ -244,44 +278,49 @@ export default function WalletPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <button
-              onClick={() => {
-                if (isDepositValid) {
-                  router.push(`/wallet/deposit?amount=${encodeURIComponent(amount)}`);
-                }
-              }}
-              disabled={!isDepositValid}
-              className="flex items-center justify-center gap-2 btn-fire py-3 rounded-lg font-semibold text-white active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={handleDepositClick}
+              disabled={!isDepositValid || initiatingDeposit}
+              className="flex items-center justify-center gap-2 btn-fire py-3 rounded-lg font-semibold text-white whitespace-nowrap active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <CreditCard className="w-4 h-4" />
-              Deposit
+              {initiatingDeposit ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Generating QR...</span>
+                </>
+              ) : (
+                <>
+                  <CreditCard className="w-4 h-4 shrink-0" />
+                  <span>Deposit</span>
+                </>
+              )}
             </button>
             <button
               onClick={openWithdrawModal}
-              disabled={!isWithdrawValid}
+              disabled={!isWithdrawValid || initiatingDeposit}
               className="flex items-center justify-center gap-2 py-3 rounded-lg font-semibold text-zinc-300 border border-white/10 hover:border-fire-500/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <ArrowUpRight className="w-4 h-4" />
-              Withdraw
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+              <span>Withdraw</span>
             </button>
           </div>
 
-          {(error || message) && (
+          {(error || message || depositApiError) && (
             <div className={`flex items-center gap-2 mt-4 p-3 rounded-lg text-sm ${
-              message ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+              message && !depositApiError && !error ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
             }`}>
-              {message ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-              {message || error}
+              {message && !depositApiError && !error ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+              <span>{depositApiError || message || error}</span>
             </div>
           )}
         </div>
 
         <div className="glass-card rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <History className="w-5 h-5 text-fire-400" />
+              <History className="w-5 h-5 text-fire-400 shrink-0" />
               Recent Transactions
             </h2>
-            <Link href="/wallet/history" className="text-xs text-fire-400 hover:text-fire-300 font-medium transition-colors">
+            <Link href="/wallet/history" className="text-xs text-fire-400 hover:text-fire-300 font-medium whitespace-nowrap shrink-0 transition-colors">
               Withdrawal History &rarr;
             </Link>
           </div>
@@ -294,35 +333,45 @@ export default function WalletPage() {
                 const isSuperseded = Boolean(tx.metadata?.superseded);
                 const isResumable = isPendingDeposit && isNotExpired && !isSuperseded;
 
+                const statusUpper = String(tx.status || '').toUpperCase();
+                const isCredit = ['DEPOSIT', 'PRIZE', 'REFUND', 'ESCROW_RELEASE'].includes(tx.type);
+                const isSuccessStatus = ['COMPLETED', 'APPROVED', 'SUCCESS', 'AUTO_RESOLVED'].includes(statusUpper);
+                const isPendingStatus = ['PENDING', 'AWAITING_LATE_MATCH'].includes(statusUpper);
+                const isFailureStatus = ['CANCELLED', 'CANCELED', 'DECLINED', 'REJECTED', 'FAILED', 'EXPIRED'].includes(statusUpper);
+
+                const statusTextColor = isSuccessStatus
+                  ? 'text-green-400'
+                  : isPendingStatus
+                  ? 'text-amber-400'
+                  : isFailureStatus
+                  ? 'text-red-400'
+                  : 'text-zinc-400';
+
+                const amountSign = isFailureStatus ? (isCredit ? '' : '-') : (isCredit ? '+' : '-');
+
                 const rowContent = (
                   <div
-                    className={`flex items-center justify-between py-3 border-b border-white/5 last:border-0 ${
+                    className={`flex items-center justify-between gap-3 py-3 border-b border-white/5 last:border-0 ${
                       isResumable ? 'hover:bg-white/[0.04] px-3 -mx-3 rounded-xl transition-all cursor-pointer' : ''
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-white">{tx.description || tx.type}</p>
+                    <div className="min-w-0">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <p className="text-sm font-medium text-white truncate">{tx.description || tx.type}</p>
                         {isResumable && (
-                          <span className="text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-full bg-fire-500/15 border border-fire-500/30 text-fire-400 animate-pulse">
+                          <span className="text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-full bg-fire-500/15 border border-fire-500/30 text-fire-400 whitespace-nowrap animate-pulse">
                             Tap to pay &rarr;
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-zinc-500">{formatDate(tx.createdAt)}</p>
                     </div>
-                    <div className="text-right">
-                      <p
-                        className={`text-sm font-bold ${
-                          ['DEPOSIT', 'PRIZE', 'REFUND', 'ESCROW_RELEASE'].includes(tx.type)
-                            ? 'text-green-400'
-                            : 'text-red-400'
-                        }`}
-                      >
-                        {['DEPOSIT', 'PRIZE', 'REFUND', 'ESCROW_RELEASE'].includes(tx.type) ? '+' : '-'}
+                    <div className="text-right shrink-0">
+                      <p className={`text-sm font-bold whitespace-nowrap ${statusTextColor}`}>
+                        {amountSign}
                         {formatCurrency(tx.amount)}
                       </p>
-                      <p className="text-xs text-zinc-500">{tx.status}</p>
+                      <p className={`text-xs font-medium whitespace-nowrap ${statusTextColor}`}>{tx.status}</p>
                     </div>
                   </div>
                 );
@@ -341,6 +390,24 @@ export default function WalletPage() {
           )}
         </div>
       </motion.div>
+
+      {/* Full-screen loader while generating payment QR */}
+      <AnimatePresence>
+        {initiatingDeposit && (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <div className="glass-card rounded-2xl px-7 py-6 border border-white/10 flex flex-col items-center gap-3 text-center shadow-2xl">
+              <Loader2 className="w-8 h-8 text-blue-400 animate-spin" />
+              <p className="text-sm font-semibold text-white">Generating Payment QR...</p>
+              <p className="text-xs text-zinc-400">Opening Scan to Pay screen</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Withdrawal Modal */}
       <AnimatePresence>

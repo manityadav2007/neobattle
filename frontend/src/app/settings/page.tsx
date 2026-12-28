@@ -244,8 +244,8 @@ export default function SettingsPage() {
     ),
     notifications: (
       <div className="space-y-6">
-        <div className="flex items-center justify-between rounded-xl border border-orange-500/30 bg-gradient-to-r from-orange-950/20 to-amber-950/20 p-4">
-          <div>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-orange-500/30 bg-gradient-to-r from-orange-950/20 to-amber-950/20 p-4">
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-white">Push Notifications</p>
             <p className="text-xs text-orange-200/80 mt-0.5">Master switch for match alerts, results, and critical updates.</p>
           </div>
@@ -271,8 +271,8 @@ export default function SettingsPage() {
           { key: 'results' as const, label: 'Result Updates', desc: 'Receive match results, scores, and leaderboard changes.', val: notifyResults, set: setNotifyResults },
           { key: 'alerts' as const, label: 'Account Alerts', desc: 'Security alerts for logins, password changes, and account activity.', val: notifyAlerts, set: setNotifyAlerts },
         ].map((item) => (
-          <div key={item.key} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-4">
-            <div>
+          <div key={item.key} className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4">
+            <div className="min-w-0">
               <p className="text-sm font-medium text-white">{item.label}</p>
               <p className="text-xs text-zinc-400 mt-0.5">{item.desc}</p>
             </div>

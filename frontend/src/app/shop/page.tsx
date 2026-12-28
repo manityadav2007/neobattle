@@ -132,18 +132,18 @@ export default function ShopPage() {
           </div>
         )}
 
-        <div className="glass-card rounded-2xl p-6 mb-8 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-xl bg-yellow-500/20 flex items-center justify-center">
-              <Wallet className="w-7 h-7 text-yellow-400" />
+        <div className="glass-card rounded-2xl p-6 mb-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-yellow-500/20 flex items-center justify-center shrink-0">
+              <Wallet className="w-6 h-6 sm:w-7 sm:h-7 text-yellow-400" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm text-zinc-400">Current Balance</p>
-              <p className="text-3xl font-black gradient-text">{formatCurrency(balance)}</p>
+              <p className="text-2xl sm:text-3xl font-black gradient-text truncate">{formatCurrency(balance)}</p>
             </div>
           </div>
-          <button onClick={loadData} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-zinc-300">
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          <button onClick={loadData} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-zinc-300 whitespace-nowrap shrink-0">
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" /> Refresh
           </button>
         </div>
 
