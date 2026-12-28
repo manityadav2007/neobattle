@@ -3,21 +3,38 @@
 import { useState, useEffect, useCallback } from 'react';
 import { walletApi, WalletData } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
+
+const WALLET_CACHE_KEY = 'wallet:summary';
 
 export function useWallet() {
-  const [wallet, setWallet] = useState<WalletData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [wallet, setWallet] = useState<WalletData | null>(
+    () => getMemoryCache<WalletData>(WALLET_CACHE_KEY) ?? null
+  );
+  const [loading, setLoading] = useState(() => !getMemoryCache<WalletData>(WALLET_CACHE_KEY));
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Hydrate from localStorage on cold start
+  useEffect(() => {
+    const cached = getCachedData<WalletData>(WALLET_CACHE_KEY);
+    if (cached) {
+      setWallet(cached);
+      setLoading(false);
+    }
+  }, []);
+
   const fetchWallet = useCallback(async () => {
+    const hasCached = Boolean(getCachedData<WalletData>(WALLET_CACHE_KEY));
     try {
-      setLoading(true);
+      if (!hasCached) setLoading(true);
       setError(null);
-      const res = await walletApi.get();
-      setWallet(res.data || null);
+      const res = await fetchDeduped(WALLET_CACHE_KEY, () => walletApi.get());
+      const data = res.data || null;
+      setWallet(data);
+      if (data) setCachedData(WALLET_CACHE_KEY, data);
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (!hasCached) setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }

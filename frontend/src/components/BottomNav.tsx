@@ -38,6 +38,7 @@ export default function BottomNav() {
             <Link
               key={item.href}
               href={targetHref}
+              prefetch={true}
               onClick={() => {
                 window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
                 if (document.documentElement) document.documentElement.scrollTop = 0;

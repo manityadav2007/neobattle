@@ -9,6 +9,7 @@ import {
   Upload, Loader2, X, Calendar, Crown, Ban, Clock, MapPin, Smartphone, Monitor, Gamepad2,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 import { esportsApi, uploadApi, gameApi, type EsportsSeason, type EsportsTeam, formatDate, formatCurrency } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 import { sanitizeMediaUrl } from '@/utils/sanitizeUrl';
@@ -186,9 +187,13 @@ function MiniTeamCard({ myTeam }: { myTeam: EsportsTeam | null }) {
 export default function EsportsPage() {
   const router = useRouter();
   const { user, loading: authLoading, isSuperAdmin } = useAuth();
-  const [season, setSeason] = useState<EsportsSeason | null>(null);
-  const [myTeam, setMyTeam] = useState<EsportsTeam | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [season, setSeason] = useState<EsportsSeason | null>(
+    () => getMemoryCache<EsportsSeason>('esports:season') ?? null
+  );
+  const [myTeam, setMyTeam] = useState<EsportsTeam | null>(
+    () => getMemoryCache<EsportsTeam | null>('esports:myTeam') ?? null
+  );
+  const [loading, setLoading] = useState(() => !getMemoryCache<EsportsSeason>('esports:season'));
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
 
@@ -207,19 +212,39 @@ export default function EsportsPage() {
   const [registering, setRegistering] = useState(false);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cachedSeason = getCachedData<EsportsSeason>('esports:season');
+    const cachedTeam = getCachedData<EsportsTeam | null>('esports:myTeam');
+    if (cachedSeason) {
+      setSeason(cachedSeason);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    if (cachedTeam !== undefined) {
+      setMyTeam(cachedTeam);
+    }
+
     try {
-      const [seasonRes] = await Promise.all([
-        esportsApi.season(),
-        user ? esportsApi.myTeam().catch(() => null) : Promise.resolve(null),
+      // Single parallel fetch — eliminates previous duplicate esportsApi.myTeam() call
+      const [seasonRes, myTeamRes] = await Promise.all([
+        fetchDeduped('esports:season', () => esportsApi.season()),
+        user
+          ? fetchDeduped('esports:myTeam', () => esportsApi.myTeam()).catch(() => null)
+          : Promise.resolve(null),
       ]);
-      setSeason(seasonRes.data);
-      if (user && seasonRes.data) {
-        const my = (await esportsApi.myTeam().catch(() => null))?.data || null;
+      const nextSeason = seasonRes.data || null;
+      setSeason(nextSeason);
+      if (nextSeason) setCachedData('esports:season', nextSeason);
+
+      if (user) {
+        const my = myTeamRes?.data || null;
         setMyTeam(my);
+        setCachedData('esports:myTeam', my);
+      } else {
+        setMyTeam(null);
       }
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (!cachedSeason) setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }

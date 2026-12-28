@@ -6,6 +6,7 @@ import { ChevronRight, Crown, Medal, Trophy } from 'lucide-react';
 import Avatar from '@/components/Avatar';
 import LeagueBadge from '@/components/LeagueBadge';
 import { userApi, resolveAssetUrl } from '@/lib/services';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 
 interface LeaderboardItem {
   rank: number;
@@ -23,22 +24,33 @@ interface LeaderboardItem {
   league: string;
 }
 
+const LEADERBOARD_CACHE_KEY = 'leaderboard:top3';
+
 export default function HomeLeaderboardTop3() {
-  const [top3, setTop3] = useState<LeaderboardItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [top3, setTop3] = useState<LeaderboardItem[]>(
+    () => getMemoryCache<LeaderboardItem[]>(LEADERBOARD_CACHE_KEY) ?? []
+  );
+  const [loading, setLoading] = useState(() => !getMemoryCache<LeaderboardItem[]>(LEADERBOARD_CACHE_KEY));
 
   useEffect(() => {
     let cancelled = false;
-    userApi
-      .leaderboard()
+    const cached = getCachedData<LeaderboardItem[]>(LEADERBOARD_CACHE_KEY);
+    if (cached) {
+      setTop3(cached);
+      setLoading(false);
+    }
+
+    fetchDeduped('user:leaderboard', () => userApi.leaderboard())
       .then((res: any) => {
         if (!cancelled) {
           const list = Array.isArray(res.data) ? res.data : [];
-          setTop3(list.slice(0, 3));
+          const next = list.slice(0, 3);
+          setTop3(next);
+          setCachedData(LEADERBOARD_CACHE_KEY, next);
         }
       })
       .catch(() => {
-        if (!cancelled) setTop3([]);
+        if (!cancelled && !cached) setTop3([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -82,6 +94,7 @@ export default function HomeLeaderboardTop3() {
         </div>
         <Link
           href="/leaderboards"
+          prefetch={true}
           className="text-fire-400 hover:text-fire-300 text-xs font-medium flex items-center gap-1 transition-colors"
         >
           View all <ChevronRight className="w-3.5 h-3.5" />

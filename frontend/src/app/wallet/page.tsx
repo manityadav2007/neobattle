@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useWallet } from '@/hooks/useWallet';
 import { walletApi, formatCurrency, formatDate, WalletLimits } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 
 type PayoutMethod = 'UPI' | 'BANK_TRANSFER';
 
@@ -29,7 +30,9 @@ export default function WalletPage() {
   const { wallet, loading, error, refetch } = useWallet();
   const [amount, setAmount] = useState('');
   const [message, setMessage] = useState('');
-  const [limits, setLimits] = useState<WalletLimits>(DEFAULT_LIMITS);
+  const [limits, setLimits] = useState<WalletLimits>(
+    () => getMemoryCache<WalletLimits>('wallet:limits') ?? DEFAULT_LIMITS
+  );
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -43,17 +46,28 @@ export default function WalletPage() {
 
   useEffect(() => {
     let isMounted = true;
-    walletApi.getLimits().then((res) => {
-      if (isMounted && res.data) {
-        setLimits(res.data);
-      }
-    }).catch(() => {});
+    const cached = getCachedData<WalletLimits>('wallet:limits');
+    if (cached) {
+      setLimits(cached);
+      return;
+    }
+    if (wallet?.limits) return;
+
+    fetchDeduped('wallet:limits', () => walletApi.getLimits())
+      .then((res) => {
+        if (isMounted && res.data) {
+          setLimits(res.data);
+          setCachedData('wallet:limits', res.data);
+        }
+      })
+      .catch(() => {});
     return () => { isMounted = false; };
-  }, []);
+  }, [wallet?.limits]);
 
   useEffect(() => {
     if (wallet?.limits) {
       setLimits(wallet.limits);
+      setCachedData('wallet:limits', wallet.limits);
     }
   }, [wallet?.limits]);
 

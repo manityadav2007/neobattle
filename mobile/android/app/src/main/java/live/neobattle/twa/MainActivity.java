@@ -108,8 +108,10 @@ public class MainActivity extends BridgeActivity {
             // 2. Black background on WebView to eliminate white flash
             webView.setBackgroundColor(Color.BLACK);
 
-            // 3. Disable overscroll / pull-to-refresh bounce
+            // 3. Disable overscroll / pull-to-refresh bounce and native WebView scrollbars
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setVerticalScrollBarEnabled(false);
+            webView.setHorizontalScrollBarEnabled(false);
 
             // 4. Configure WebSettings: disable text zoom & pinch zoom, keep inputs selectable
             WebSettings settings = webView.getSettings();

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
   Wallet, Copy, Check, CheckCircle, AlertCircle, Loader2, Clock, XCircle,
@@ -10,12 +11,17 @@ import { SiGoogleplay } from 'react-icons/si';
 import { useAuth } from '@/hooks/useAuth';
 import { formatCurrency, giftCardApi, type GiftCard, type GiftCardRedemption } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 
 export default function ShopPage() {
   const { user, loading, refreshUser } = useAuth();
-  const [cards, setCards] = useState<GiftCard[]>([]);
-  const [redemptions, setRedemptions] = useState<GiftCardRedemption[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const [cards, setCards] = useState<GiftCard[]>(
+    () => getMemoryCache<GiftCard[]>('giftcards:list') ?? []
+  );
+  const [redemptions, setRedemptions] = useState<GiftCardRedemption[]>(
+    () => getMemoryCache<GiftCardRedemption[]>('giftcards:mine') ?? []
+  );
+  const [loadingData, setLoadingData] = useState(() => !getMemoryCache<GiftCard[]>('giftcards:list'));
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -24,25 +30,43 @@ export default function ShopPage() {
   const balance = user?.wallet?.balance || 0;
 
   const loadData = useCallback(async () => {
-    if (!user) return;
-    setLoadingData(true);
+    const cachedCards = getCachedData<GiftCard[]>('giftcards:list');
+    const cachedMine = getCachedData<GiftCardRedemption[]>('giftcards:mine');
+    if (cachedCards) {
+      setCards(cachedCards);
+      setLoadingData(false);
+    } else {
+      setLoadingData(true);
+    }
+    if (cachedMine) {
+      setRedemptions(cachedMine);
+    }
+
     try {
       const [cardsRes, mineRes] = await Promise.all([
-        giftCardApi.list(),
-        giftCardApi.myRedemptions(),
+        fetchDeduped('giftcards:list', () => giftCardApi.list()),
+        user
+          ? fetchDeduped('giftcards:mine', () => giftCardApi.myRedemptions())
+          : Promise.resolve({ data: [] as GiftCardRedemption[] }),
       ]);
-      setCards(cardsRes.data || []);
-      setRedemptions(mineRes.data || []);
+      const nextCards = cardsRes.data || [];
+      setCards(nextCards);
+      setCachedData('giftcards:list', nextCards);
+      if (user) {
+        const nextMine = mineRes.data || [];
+        setRedemptions(nextMine);
+        setCachedData('giftcards:mine', nextMine);
+      }
     } catch (e) {
-      setErr(getErrorMessage(e));
+      if (!cachedCards) setErr(getErrorMessage(e));
     } finally {
       setLoadingData(false);
     }
   }, [user]);
 
   useEffect(() => {
-    if (!loading && user) loadData();
-  }, [loading, user, loadData]);
+    loadData();
+  }, [loadData]);
 
   const handleBuy = async (card: GiftCard) => {
     if (!confirm(`Redeem ${formatCurrency(card.priceInCoins)} from your wallet for a ${card.name} worth ₹${card.value}? The code will be delivered after admin approval.`)) return;
@@ -68,7 +92,7 @@ export default function ShopPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  if (loading) {
+  if (loading && !cards.length) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         <div className="glass-card rounded-2xl p-6 h-32 animate-pulse bg-white/5" />
@@ -127,7 +151,7 @@ export default function ShopPage() {
 
         {!user ? (
           <div className="glass-card rounded-2xl p-12 text-center mb-10">
-            <p className="text-zinc-400">Please <a href="/login" className="text-fire-400 hover:underline">login</a> to purchase redeem codes</p>
+            <p className="text-zinc-400">Please <Link href="/login" prefetch={true} className="text-fire-400 hover:underline">login</Link> to purchase redeem codes</p>
           </div>
         ) : loadingData ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">

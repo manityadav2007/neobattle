@@ -16,13 +16,14 @@ import TeamManagementModal from '@/components/TeamManagementModal';
 import { Team, type UserStats } from '@/lib/services';
 import LeagueBadge from '@/components/LeagueBadge';
 import { getErrorMessage, isAuthenticated } from '@/lib/api';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading, error: authError, refetch, refreshUser, logout } = useAuth();
   const { tournaments } = useTournaments({ autoFetch: true });
-  const [myTeam, setMyTeam] = useState<Team | null>(null);
-  const [userStats, setUserStats] = useState<UserStats | null>(null);
+  const [myTeam, setMyTeam] = useState<Team | null>(() => getMemoryCache<Team | null>('team:my') ?? null);
+  const [userStats, setUserStats] = useState<UserStats | null>(() => getMemoryCache<UserStats>('user:stats') ?? null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [editingUsername, setEditingUsername] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
@@ -38,10 +39,29 @@ export default function DashboardPage() {
   }, [user, loading, router]);
 
   useEffect(() => {
-    if (user) {
-      teamApi.my().then((res) => setMyTeam(res.data || null)).catch(() => {});
-      userApi.stats().then((res) => setUserStats(res.data || null)).catch(() => {});
-    }
+    if (!user) return;
+
+    const cachedTeam = getCachedData<Team | null>('team:my');
+    const cachedStats = getCachedData<UserStats>('user:stats');
+    if (cachedTeam !== undefined) setMyTeam(cachedTeam);
+    if (cachedStats) setUserStats(cachedStats);
+
+    Promise.all([
+      fetchDeduped('team:my', () => teamApi.my())
+        .then((res) => {
+          const next = res.data || null;
+          setMyTeam(next);
+          setCachedData('team:my', next);
+        })
+        .catch(() => {}),
+      fetchDeduped('user:stats', () => userApi.stats())
+        .then((res) => {
+          const next = res.data || null;
+          setUserStats(next);
+          if (next) setCachedData('user:stats', next);
+        })
+        .catch(() => {}),
+    ]);
   }, [user]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

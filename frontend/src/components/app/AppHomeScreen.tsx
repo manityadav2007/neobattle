@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTournaments } from '@/hooks/useTournaments';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 import HomeLeaderboardTop3 from './HomeLeaderboardTop3';
 import {
   Tournament,
@@ -63,8 +64,10 @@ export default function AppHomeScreen() {
   const { user, loading: authLoading } = useAuth();
   const { tournaments, loading: tournamentsLoading } = useTournaments();
   const [tab, setTab] = useState<AppTab>('upcoming');
-  const [myEntries, setMyEntries] = useState<MyEntry[]>([]);
-  const [myLoading, setMyLoading] = useState(false);
+  const [myEntries, setMyEntries] = useState<MyEntry[]>(
+    () => getMemoryCache<MyEntry[]>('tournaments:my') ?? []
+  );
+  const [myLoading, setMyLoading] = useState(() => !getMemoryCache<MyEntry[]>('tournaments:my'));
 
   // Check URL tab parameter on mount (e.g. /?tab=mine from hamburger menu)
   useEffect(() => {
@@ -102,17 +105,24 @@ export default function AppHomeScreen() {
     }
 
     let cancelled = false;
-    setMyLoading(true);
+    const cached = getCachedData<MyEntry[]>('tournaments:my');
+    if (cached) {
+      setMyEntries(cached);
+      setMyLoading(false);
+    } else {
+      setMyLoading(true);
+    }
 
-    tournamentApi
-      .my()
+    fetchDeduped('tournaments:my', () => tournamentApi.my())
       .then((res) => {
         if (cancelled) return;
         const raw = Array.isArray(res.data) ? (res.data as MyEntry[]) : [];
-        setMyEntries(raw.filter((entry) => Boolean(entry?.tournament)));
+        const filtered = raw.filter((entry) => Boolean(entry?.tournament));
+        setMyEntries(filtered);
+        setCachedData('tournaments:my', filtered);
       })
       .catch(() => {
-        if (!cancelled) setMyEntries([]);
+        if (!cancelled && !cached) setMyEntries([]);
       })
       .finally(() => {
         if (!cancelled) setMyLoading(false);

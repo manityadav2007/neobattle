@@ -186,6 +186,7 @@ export default function GlobalSidebar() {
                     <Link
                       key={item.label}
                       href={item.href}
+                      prefetch={true}
                       className="flex items-start gap-3 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 transition-all hover:border-fire-500/30 hover:bg-fire-500/10"
                     >
                       <span className="mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-fire-500/10 text-fire-300">

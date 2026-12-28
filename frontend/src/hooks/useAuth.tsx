@@ -8,6 +8,13 @@ import {
   isAuthenticated,
   SESSION_EXPIRED_EVENT,
 } from '@/lib/api';
+import {
+  clearUserScopedCache,
+  fetchDeduped,
+  getCachedData,
+  getMemoryCache,
+  setCachedData,
+} from '@/lib/swrCache';
 
 interface AuthContextType {
   user: User | null;
@@ -35,10 +42,31 @@ function isAuthError(err: unknown): boolean {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const AUTH_CACHE_KEY = 'auth:me';
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUserState] = useState<User | null>(() => getMemoryCache<User>(AUTH_CACHE_KEY) ?? null);
+  const [loading, setLoading] = useState(() => !getMemoryCache<User>(AUTH_CACHE_KEY));
   const [error, setError] = useState<string | null>(null);
+
+  const setUser = useCallback((next: User | null) => {
+    setUserState(next);
+    if (next) {
+      setCachedData(AUTH_CACHE_KEY, next);
+    } else {
+      clearUserScopedCache();
+    }
+  }, []);
+
+  // Hydrate cached user from localStorage on cold start before network returns
+  useEffect(() => {
+    if (user || !isAuthenticated()) return;
+    const cached = getCachedData<User>(AUTH_CACHE_KEY);
+    if (cached) {
+      setUserState(cached);
+      setLoading(false);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchUser = useCallback(async (isSilent = false) => {
     if (!isAuthenticated()) {
@@ -47,11 +75,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       return;
     }
-    if (!isSilent) {
+    const hasCached = Boolean(getCachedData<User>(AUTH_CACHE_KEY));
+    if (!isSilent && !hasCached) {
       setLoading(true);
     }
     try {
-      const res = await authApi.me();
+      const res = await fetchDeduped(AUTH_CACHE_KEY, () => authApi.me());
       setUser(res.data || null);
       setError(null);
     } catch (err) {
@@ -75,14 +104,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             /* keep retrying with backoff */
           }
         }
-        if (!recovered) {
+        if (!recovered && !hasCached) {
           setError('Cannot reach the server. Your session is saved — press Retry once the connection returns.');
         }
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {

@@ -7,21 +7,50 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { statsApi, userApi, formatCurrency, type PlatformStats, type UserStats } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
+import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
 import LeagueBadge from '@/components/LeagueBadge';
 
 export default function StatsPage() {
   const { user } = useAuth();
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [userStats, setUserStats] = useState<UserStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<PlatformStats | null>(
+    () => getMemoryCache<PlatformStats>('stats:platform') ?? null
+  );
+  const [userStats, setUserStats] = useState<UserStats | null>(
+    () => getMemoryCache<UserStats>('user:stats') ?? null
+  );
+  const [loading, setLoading] = useState(() => !getMemoryCache<PlatformStats>('stats:platform'));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const cachedPlatform = getCachedData<PlatformStats>('stats:platform');
+    const cachedUserStats = getCachedData<UserStats>('user:stats');
+    if (cachedPlatform) {
+      setStats(cachedPlatform);
+      setLoading(false);
+    }
+    if (cachedUserStats) {
+      setUserStats(cachedUserStats);
+    }
+
     Promise.all([
-      statsApi.get().then((res) => setStats(res.data || null)),
-      user ? userApi.stats().then((res) => setUserStats(res.data || null)).catch(() => {}) : Promise.resolve(),
+      fetchDeduped('stats:platform', () => statsApi.get()).then((res) => {
+        const next = res.data || null;
+        setStats(next);
+        if (next) setCachedData('stats:platform', next);
+      }),
+      user
+        ? fetchDeduped('user:stats', () => userApi.stats())
+            .then((res) => {
+              const next = res.data || null;
+              setUserStats(next);
+              if (next) setCachedData('user:stats', next);
+            })
+            .catch(() => {})
+        : Promise.resolve(),
     ])
-      .catch((err) => setError(getErrorMessage(err)))
+      .catch((err) => {
+        if (!cachedPlatform) setError(getErrorMessage(err));
+      })
       .finally(() => setLoading(false));
   }, [user]);
 
