@@ -68,7 +68,7 @@ function ForgotPasswordContent() {
       setEmail(targetEmail);
       setStep(2);
       setCooldown(60);
-      setSuccess(res.message || 'If an account exists with this email, a reset OTP has been sent.');
+      setSuccess(res.message || 'Reset OTP sent to your registered email address.');
     } catch (err) {
       setError(getErrorMessage(err));
       if (axios.isAxiosError(err) && err.response?.status === 429 && typeof err.response.data?.retryAfter === 'number') {
@@ -142,7 +142,7 @@ function ForgotPasswordContent() {
           )}
 
           {step === 1 ? (
-            <form onSubmit={handleSendOtp} className="space-y-5">
+            <form onSubmit={handleSendOtp} noValidate className="space-y-5">
               <div>
                 <label className="block text-sm font-medium text-zinc-400 mb-2">
                   {isEmailLocked ? 'Registered Email Address' : 'Email Address'}

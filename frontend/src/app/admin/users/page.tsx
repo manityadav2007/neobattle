@@ -112,16 +112,16 @@ export default function AdminUsersPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
 
-        <div className="flex items-center justify-between mb-10">
-          <div>
-            <h1 className="text-3xl font-display font-bold text-white flex items-center gap-3">
-              <Users className="w-8 h-8 text-fire-400" />
-              User Management
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 sm:mb-10">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-display font-bold text-white flex items-center gap-3">
+              <Users className="w-7 h-7 sm:w-8 sm:h-8 text-fire-400 shrink-0" />
+              <span>User Management</span>
             </h1>
-            <p className="text-zinc-400 mt-1">Manage users — search by UID, username, or email. Promote, demote, or send warnings.</p>
+            <p className="text-zinc-400 mt-1 text-sm sm:text-base">Manage users — search by UID, username, or email. Promote, demote, or send warnings.</p>
           </div>
-          <button onClick={() => loadUsers()} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-sm text-zinc-300">
-            <RefreshCw className="w-4 h-4" /> Refresh
+          <button onClick={() => loadUsers()} className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-sm text-zinc-300 whitespace-nowrap shrink-0 self-start sm:self-auto">
+            <RefreshCw className="w-4 h-4 shrink-0" /> Refresh
           </button>
         </div>
 
@@ -156,27 +156,27 @@ export default function AdminUsersPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead>
                   <tr className="border-b border-white/5 text-zinc-500 text-xs uppercase tracking-wider">
-                    <th className="text-left px-6 py-4 font-medium">UID</th>
-                    <th className="text-left px-6 py-4 font-medium">Username</th>
-                    <th className="text-left px-6 py-4 font-medium">Email</th>
-                    <th className="text-left px-6 py-4 font-medium">Role</th>
-                    <th className="text-left px-6 py-4 font-medium">Status</th>
-                    <th className="text-right px-6 py-4 font-medium">Actions</th>
+                    <th className="text-left px-4 sm:px-6 py-4 font-medium whitespace-nowrap">UID</th>
+                    <th className="text-left px-4 sm:px-6 py-4 font-medium whitespace-nowrap">Username</th>
+                    <th className="text-left px-4 sm:px-6 py-4 font-medium whitespace-nowrap">Email</th>
+                    <th className="text-left px-4 sm:px-6 py-4 font-medium whitespace-nowrap">Role</th>
+                    <th className="text-left px-4 sm:px-6 py-4 font-medium whitespace-nowrap">Status</th>
+                    <th className="text-right px-4 sm:px-6 py-4 font-medium whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((u) => (
                     <tr key={u.id} className="border-b border-white/5 hover:bg-white/3 transition-colors">
-                      <td className="px-6 py-4">
-                        <code className="text-xs text-zinc-400 font-mono bg-white/5 px-2 py-0.5 rounded">{u.uid}</code>
+                      <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                        <code className="text-xs text-zinc-400 font-mono bg-white/5 px-2 py-0.5 rounded whitespace-nowrap">{u.uid}</code>
                       </td>
-                      <td className="px-6 py-4 text-white font-medium">{u.username}</td>
-                      <td className="px-6 py-4 text-zinc-400">{u.email}</td>
-                      <td className="px-6 py-4">
-                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                      <td className="px-4 sm:px-6 py-4 text-white font-medium whitespace-nowrap">{u.username}</td>
+                      <td className="px-4 sm:px-6 py-4 text-zinc-400 whitespace-nowrap">{u.email}</td>
+                      <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center whitespace-nowrap text-xs font-semibold px-3 py-1 rounded-full ${
                           u.role === 'SUPER_ADMIN' || u.role === 'ADMIN'
                             ? 'text-yellow-400 bg-yellow-400/15 border border-yellow-500/20'
                           : u.role === 'HOST'
@@ -186,12 +186,12 @@ export default function AdminUsersPage() {
                           {u.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : u.role}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className={`text-xs ${u.isActive ? 'text-green-400' : 'text-red-400'}`}>
+                      <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                        <span className={`text-xs whitespace-nowrap ${u.isActive ? 'text-green-400' : 'text-red-400'}`}>
                           {u.isActive ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 sm:px-6 py-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => { setWarningUser(u); setWarningReason(''); }}

@@ -2038,12 +2038,7 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ id:
             ) : isLiveAndPlaying && !tournament.isRegistered ? (
               /* Pulsing Neon Live & Playing Banner for Unregistered Users */
               <div className="w-full p-6 rounded-2xl bg-gradient-to-r from-red-950/40 via-red-900/25 to-red-950/40 border border-red-500/40 backdrop-blur-xl shadow-[0_0_30px_rgba(239,68,68,0.2)] text-center relative overflow-hidden">
-                <div className="flex items-center justify-center gap-3">
-                  <span className="relative flex h-3.5 w-3.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                    <span className="absolute -inset-1 rounded-full bg-red-500/50 blur-sm animate-pulse" />
-                    <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-red-500 shadow-[0_0_12px_#ef4444]" />
-                  </span>
+                <div className="flex items-center justify-center">
                   <span className="text-lg font-black tracking-wider uppercase bg-gradient-to-r from-red-400 via-rose-300 to-red-400 bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(239,68,68,0.5)]">
                     Live &amp; Playing
                   </span>

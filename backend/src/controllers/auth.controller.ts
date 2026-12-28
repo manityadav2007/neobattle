@@ -144,10 +144,10 @@ export async function sendOtp(req: AuthenticatedRequest, res: Response): Promise
   }
 
   if (purpose === 'RESET_PASSWORD' && !existingUser) {
-    // Generic 200 prevents email enumeration
-    res.json({
-      success: true,
-      message: 'If an account exists with this email, a reset OTP has been sent.',
+    res.status(404).json({
+      success: false,
+      message: "This account doesn't exist.",
+      field: 'email',
     });
     return;
   }
@@ -201,7 +201,7 @@ export async function sendOtp(req: AuthenticatedRequest, res: Response): Promise
     message:
       purpose === 'SIGNUP'
         ? 'Verification OTP sent to your email.'
-        : 'If an account exists with this email, a reset OTP has been sent.',
+        : 'Reset OTP sent to your registered email address.',
   });
 }
 

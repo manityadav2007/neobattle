@@ -409,24 +409,24 @@ export default function HostDashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="flex items-center justify-between mb-10">
-          <div>
-            <h1 className="text-3xl font-display font-bold text-white flex items-center gap-3">
-              <Shield className="w-8 h-8 text-fire-400" />
-              My Tournaments
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 sm:mb-10">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-display font-bold text-white flex items-center gap-3">
+              <Shield className="w-7 h-7 sm:w-8 sm:h-8 text-fire-400 shrink-0" />
+              <span>My Tournaments</span>
             </h1>
-            <p className="text-zinc-400 mt-2">Create and manage your tournaments, view entries, and complete matches.</p>
+            <p className="text-zinc-400 mt-1.5 sm:mt-2 text-sm sm:text-base">Create and manage your tournaments, view entries, and complete matches.</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setShowCreate(!showCreate)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
                 showCreate
                   ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white border border-white/10'
                   : 'bg-fire-500/20 text-fire-400 hover:bg-fire-500/30'
               }`}
             >
-              {showCreate ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              {showCreate ? <X className="w-4 h-4 shrink-0" /> : <Plus className="w-4 h-4 shrink-0" />}
               <span>{showCreate ? 'Cancel' : 'Create Tournament'}</span>
             </button>
           </div>

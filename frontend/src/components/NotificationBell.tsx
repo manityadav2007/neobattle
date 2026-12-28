@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import { Bell, CheckCheck, Loader2, X, Calendar, AlertTriangle, Ban, Trophy, RefreshCw } from 'lucide-react';
+import { Bell, Calendar, AlertTriangle, Ban, Trophy, RefreshCw } from 'lucide-react';
 import axios from 'axios';
 import { api, isAuthenticated } from '@/lib/api';
 import { formatDate } from '@/lib/services';
@@ -79,12 +79,14 @@ export default function NotificationBell() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  const markAllRead = async () => {
-    try {
-      await api.patch('/notifications/read-all');
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  const handleToggleOpen = () => {
+    const nextOpen = !open;
+    setOpen(nextOpen);
+    if (nextOpen && (unreadCount > 0 || notifications.some((n) => !n.isRead))) {
       setUnreadCount(0);
-    } catch {}
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      api.patch('/notifications/read-all').catch(() => {});
+    }
   };
 
   const markRead = async (id: string) => {
@@ -99,7 +101,7 @@ export default function NotificationBell() {
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={handleToggleOpen}
         className="relative p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
         aria-label="Notifications"
       >
@@ -117,22 +119,13 @@ export default function NotificationBell() {
             initial={{ opacity: 0, y: -10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            className="absolute right-0 mt-2 w-80 sm:w-96 glass-card rounded-2xl border border-white/10 shadow-xl overflow-hidden z-50"
+            className="fixed left-4 right-4 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] mx-auto w-auto max-w-sm sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mx-0 sm:mt-2 sm:w-96 sm:max-w-none bg-[#0c0d14] rounded-2xl border border-white/15 shadow-2xl overflow-hidden z-[100]"
           >
-            <div className="flex items-center justify-between p-4 border-b border-white/5">
+            <div className="flex items-center justify-between p-4 border-b border-white/10 bg-[#0c0d14]">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Bell className="w-4 h-4 text-fire-400" />
                 Notifications
               </h3>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="text-xs text-fire-400 hover:text-fire-300 flex items-center gap-1"
-                >
-                  <CheckCheck className="w-3 h-3" /> Mark all read
-                </button>
-              )}
             </div>
 
             <div className="max-h-96 overflow-y-auto">

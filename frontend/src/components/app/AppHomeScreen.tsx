@@ -13,7 +13,6 @@ import {
   Trophy,
   UserRound,
   Wallet,
-  Zap,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTournaments } from '@/hooks/useTournaments';
@@ -137,21 +136,51 @@ export default function AppHomeScreen() {
     };
   }, [user?.id, hasToken]);
 
-  const upcoming = useMemo(
-    () => tournaments.filter((t) => t.status === 'REGISTRATION' && !isTournamentEnded(t)),
-    [tournaments]
-  );
+  const [nowTs, setNowTs] = useState(() => Date.now());
 
-  const live = useMemo(
-    () =>
-      tournaments.filter((t) => {
-        const status = getEffectiveStatus(t);
-        return status === 'ACTIVE' || status === 'Live' || status === 'Playing';
-      }),
-    [tournaments]
-  );
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const featured = live.length > 0 ? live : upcoming.slice(0, 3);
+  const { featured, upcoming } = useMemo(() => {
+    const openReg: Tournament[] = [];
+    const futureReg: Tournament[] = [];
+
+    for (const t of tournaments) {
+      if (t.status !== 'REGISTRATION') continue;
+      if (isTournamentEnded(t)) continue;
+
+      const status = getEffectiveStatus(t);
+      if (
+        status === 'Ended' ||
+        status === 'Cancelled' ||
+        status === 'Awaiting Payout' ||
+        status === 'Registration Closed' ||
+        status === 'Slots Full' ||
+        status === 'ACTIVE' ||
+        status === 'Live' ||
+        status === 'Playing'
+      ) {
+        continue;
+      }
+
+      if (t.startTime && new Date(t.startTime).getTime() <= nowTs) continue;
+      if (t.registrationEnd && new Date(t.registrationEnd).getTime() <= nowTs) continue;
+
+      const entryCount = t._count?.entries ?? 0;
+      if (t.maxParticipants && entryCount >= t.maxParticipants) continue;
+
+      const regStartMs = t.registrationStart ? new Date(t.registrationStart).getTime() : 0;
+      if (regStartMs > nowTs) {
+        futureReg.push(t);
+      } else {
+        openReg.push(t);
+      }
+    }
+
+    return { featured: openReg, upcoming: futureReg };
+  }, [tournaments, nowTs]);
   const walletBalance = user?.wallet?.balance ?? 0;
   const rawName = user?.displayName || user?.username || user?.ign || 'Player';
   const firstName = rawName.trim().split(/\s+/)[0] || 'Player';
@@ -193,11 +222,7 @@ export default function AppHomeScreen() {
                 Jump In Now
               </p>
               <h2 className="text-lg font-display font-bold">
-                {live.length > 0 ? (
-                  <>Live &amp; <span className="gradient-text">Playing</span></>
-                ) : (
-                  <>Featured <span className="gradient-text">Tournaments</span></>
-                )}
+                Featured <span className="gradient-text">Tournaments</span>
               </h2>
             </div>
             <Link
@@ -251,9 +276,8 @@ export default function AppHomeScreen() {
 
                   <div className="relative z-10 flex items-start justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${getStatusColor(status)} shadow-sm`}
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${getStatusColor(status)} shadow-sm`}
                     >
-                      <Zap className="h-3 w-3" />
                       {status}
                     </span>
                     <span className="rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-xs shadow-sm">
@@ -301,7 +325,7 @@ export default function AppHomeScreen() {
       <section className="mt-5 grid grid-cols-2 gap-3">
         <div className="glass-card rounded-2xl p-4 text-center">
           <p className="text-2xl font-display font-bold gradient-text">
-            {upcoming.length}
+            {featured.length}
           </p>
           <p className="text-xs text-zinc-500 uppercase tracking-wider mt-1">
             Open Tournaments
@@ -385,8 +409,8 @@ export default function AppHomeScreen() {
               ) : (
                 <EmptyState
                   icon={<Trophy className="w-8 h-8" />}
-                  title="No Open Tournaments"
-                  body="New Free Fire tournaments will be open soon. Check back shortly."
+                  title="No Upcoming Tournaments"
+                  body="Tournaments whose registration has not started yet will appear here."
                   actionHref="/tournaments"
                   actionLabel="Browse Tournaments"
                 />
