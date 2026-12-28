@@ -22,9 +22,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'NEOBATTLE — Free Fire Tournament Platform',
+  metadataBase: new URL('https://www.neobattle.live'),
+  title: 'NeoBattle — Free Fire Tournament Platform',
   description: 'Compete in elite Free Fire tournaments. Win prizes. Dominate the arena.',
   manifest: '/manifest.webmanifest',
+  applicationName: 'NeoBattle',
+  openGraph: {
+    type: 'website',
+    url: 'https://www.neobattle.live/',
+    siteName: 'NeoBattle',
+    title: 'NeoBattle — Free Fire Tournament Platform',
+    description: 'Compete in elite Free Fire tournaments. Win prizes. Dominate the arena.',
+  },
   icons: {
     icon: '/logo/image_21332e.jpg?v=2',
     apple: [
@@ -36,6 +45,14 @@ export const metadata: Metadata = {
     title: 'NeoBattle',
     statusBarStyle: 'black-translucent',
   },
+};
+
+const websiteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'NeoBattle',
+  alternateName: ['NEOBATTLE', 'neobattle.live'],
+  url: 'https://www.neobattle.live/',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -51,6 +68,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="NeoBattle" />
         <meta name="mobile-web-app-capable" content="yes" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(websiteJsonLd),
+          }}
+        />
         <style
           dangerouslySetInnerHTML={{
             __html: `html,body{background:#000 !important;color-scheme:dark;}#twa-splash-screen{background:#000;}`,
