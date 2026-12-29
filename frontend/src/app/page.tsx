@@ -75,10 +75,16 @@ const quickSteps = [
   },
 ];
 
-const trustCues = [
-  { icon: ShieldCheck, label: 'Signed & Virus-Free' },
+const featureStrip = [
   { icon: Zap, label: 'Instant Room IDs' },
-  { icon: Wallet, label: 'Direct UPI Payouts' },
+  { icon: Trophy, label: 'Per-Kill Payouts' },
+  { icon: Lock, label: '100% Escrow Protected' },
+];
+
+const trustCues = [
+  { icon: ShieldCheck, label: '100% Safe & Virus-Free' },
+  { icon: Zap, label: 'Instant Room IDs' },
+  { icon: Wallet, label: 'Direct UPI Withdrawals' },
 ];
 
 export default function HomePage() {
@@ -154,14 +160,14 @@ export default function HomePage() {
 
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-12 items-center">
-            {/* LEFT COLUMN: Copy, APK badge, animated CTA, trust strip */}
-            <div className="lg:col-span-6 text-center lg:text-left">
+            {/* LEFT COLUMN: Spacious typography, feature row, version pills, 2-line CTAs & trust footer */}
+            <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
               {/* Platform badge */}
               <motion.div
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45 }}
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 backdrop-blur-md mb-5"
+                className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 backdrop-blur-md"
               >
                 <LogoAsset className="h-4 w-auto" />
                 <span className="text-orange-400 text-[11px] sm:text-xs font-semibold tracking-wider uppercase">
@@ -169,99 +175,139 @@ export default function HomePage() {
                 </span>
               </motion.div>
 
-              {/* Main Headline */}
+              {/* Main 3-Line Balanced Headline */}
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.08 }}
-                className="text-4xl sm:text-5xl xl:text-6xl font-display font-black leading-[1.08] tracking-tight mb-5"
+                className="font-display font-black leading-[1.14] tracking-[0.01em] text-white"
               >
-                Play Daily <span className="gradient-text">Free Fire</span> Tournaments
+                <span className="block text-4xl sm:text-5xl xl:text-[3.5rem]">
+                  Play Daily
+                </span>
+                <span className="block my-1 text-5xl sm:text-6xl xl:text-[4.25rem] tracking-[0.04em] bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 bg-clip-text text-transparent drop-shadow-[0_0_28px_rgba(249,115,22,0.45)]">
+                  FREE FIRE
+                </span>
+                <span className="block text-4xl sm:text-5xl xl:text-[3.5rem]">
+                  Tournaments
+                </span>
               </motion.h1>
 
-              {/* Subtitle */}
+              {/* Relaxed Subtitle */}
               <motion.p
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.16 }}
-                className="text-base sm:text-lg text-zinc-300 max-w-xl mx-auto lg:mx-0 mb-6 leading-relaxed font-normal"
+                className="text-base sm:text-[1.0625rem] text-zinc-400 max-w-lg mx-auto lg:mx-0 leading-[1.7] font-normal"
               >
-                Join verified matches, get instant Room IDs, track per-kill verified results, and cash out winnings directly via UPI — built exclusively for mobile.
+                Join verified daily matches, secure your Room IDs instantly, track per-kill verified results, and cash out your winnings directly via UPI. Built exclusively for mobile competitive gamers.
               </motion.p>
 
-              {/* APK Version & Size Badge */}
+              {/* 3-Item Feature Icon Row */}
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.22 }}
-                className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-6"
+                transition={{ duration: 0.45, delay: 0.2 }}
+                className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 text-xs sm:text-[13px] font-semibold text-zinc-200"
               >
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200">
+                {featureStrip.map((item) => (
+                  <span key={item.label} className="inline-flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg border border-orange-500/25 bg-orange-500/10 text-orange-400 shrink-0">
+                      <item.icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span>{item.label}</span>
+                  </span>
+                ))}
+              </motion.div>
+
+              {/* APK Version & Spec Pills */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.24 }}
+                className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1"
+              >
+                <span className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Android APK • v1.0
                 </span>
-                <span className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-300">
+                <span className="inline-flex items-center rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-300">
                   Size: ~7.5 MB
                 </span>
-                <span className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-300">
+                <span className="inline-flex items-center rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-300">
                   Android 8.0+
                 </span>
               </motion.div>
 
-              {/* Unified Hero Download Area: Android (with subtle glow pulse) & iOS */}
+              {/* Unified Equal-Height 2-Line Download CTAs */}
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.28 }}
-                className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3.5 max-w-xl mx-auto lg:mx-0 w-full"
+                className="flex flex-col sm:flex-row items-stretch justify-center lg:justify-start gap-4 max-w-xl mx-auto lg:mx-0 w-full pt-1"
               >
-                {/* Android Primary CTA with subtle GPU-friendly animated glow */}
-                <div className="relative w-full sm:w-auto">
+                {/* Android Primary CTA */}
+                <div className="relative flex-1 sm:max-w-[270px]">
                   <div
-                    className="apk-cta-glow pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-orange-500/60 via-amber-400/50 to-orange-500/60 blur-lg"
+                    className="apk-cta-glow pointer-events-none absolute -inset-1.5 rounded-2xl bg-gradient-to-r from-orange-500/65 via-amber-400/50 to-orange-500/65 blur-xl"
                     aria-hidden="true"
                   />
                   <a
                     href={APP_APK_URL}
                     download="neobattle.apk"
-                    className="relative w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-base font-bold text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/25 active:scale-[0.98] transition-all cursor-pointer"
+                    className="relative flex h-full min-h-[68px] w-full items-center justify-center sm:justify-start gap-3.5 px-6 py-3.5 rounded-2xl text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 shadow-[0_12px_35px_-10px_rgba(249,115,22,0.65)] active:scale-[0.98] transition-all cursor-pointer"
                   >
-                    <AndroidIcon className="w-5 h-5 text-black shrink-0" />
-                    <span className="whitespace-nowrap">Download Android APK</span>
+                    <AndroidIcon className="w-6 h-6 text-black shrink-0" />
+                    <span className="flex flex-col text-left leading-tight">
+                      <span className="text-[15px] font-extrabold whitespace-nowrap">
+                        Download Android APK
+                      </span>
+                      <span className="mt-0.5 text-[11px] font-semibold text-black/70 whitespace-nowrap">
+                        v1.0 • Safe APK Download
+                      </span>
+                    </span>
                   </a>
                 </div>
 
-                {/* iOS Clean Secondary CTA */}
+                {/* iOS Secondary CTA (matched height) */}
                 <button
                   type="button"
                   onClick={() => setIosModalOpen(true)}
-                  className="w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl text-base font-bold text-white border border-white/20 bg-white/5 hover:bg-white/10 hover:border-orange-500/40 active:scale-[0.98] transition-all shadow-lg cursor-pointer"
+                  className="flex min-h-[68px] flex-1 sm:max-w-[235px] items-center justify-center sm:justify-start gap-3.5 px-6 py-3.5 rounded-2xl text-white border border-white/15 bg-zinc-900/75 hover:bg-zinc-800/80 hover:border-orange-500/40 active:scale-[0.98] transition-all shadow-lg cursor-pointer"
                 >
-                  <AppleIcon className="w-5 h-5 text-white shrink-0" />
-                  <span className="whitespace-nowrap">Install on iPhone</span>
+                  <AppleIcon className="w-6 h-6 text-white shrink-0" />
+                  <span className="flex flex-col text-left leading-tight">
+                    <span className="text-[15px] font-bold whitespace-nowrap">
+                      Install on iPhone
+                    </span>
+                    <span className="mt-0.5 text-[11px] font-medium text-zinc-400 whitespace-nowrap">
+                      iOS Web App
+                    </span>
+                  </span>
                 </button>
               </motion.div>
 
-              {/* Trust Strip */}
+              {/* Bottom Trust Micro-Badges */}
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.36 }}
-                className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5 text-xs text-zinc-400"
+                transition={{ duration: 0.45, delay: 0.34 }}
+                className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 pt-2 text-xs text-zinc-400"
               >
                 {trustCues.map((cue) => (
-                  <span key={cue.label} className="inline-flex items-center gap-1.5">
+                  <span key={cue.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <cue.icon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>{cue.label}</span>
                   </span>
                 ))}
               </motion.div>
 
-              {/* Subtle mode tag for test compatibility */}
-              <div className="mt-7 text-center lg:text-left">
-                <p className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-orange-500/20 bg-orange-500/5 text-xs text-zinc-400 font-medium">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Compete in Daily Solo, Duo &amp; Squad Tournaments</p>
+              {/* Bottom Activity Pill */}
+              <div className="pt-1 text-center lg:text-left">
+                <p className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full border border-orange-500/20 bg-orange-500/[0.06] text-xs text-zinc-300 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span>Daily Solo, Duo &amp; Squad Tournaments • Register Now</span>
+                </p>
               </div>
             </div>
 
