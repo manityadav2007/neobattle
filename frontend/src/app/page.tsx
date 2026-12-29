@@ -11,12 +11,15 @@ import {
   Lock,
   Wallet,
   X,
-  Share2,
+  CheckCircle2,
+  Smartphone,
+  Trophy,
 } from 'lucide-react';
 import ParticleCanvas from '@/components/ParticleCanvas';
 import LogoAsset from '@/components/LogoAsset';
 import DownloadSection from '@/components/DownloadSection';
 import { AndroidIcon, AppleIcon } from '@/components/DownloadSection';
+import PhoneMockupShowcase from '@/components/PhoneMockupShowcase';
 import { useIsApp } from '@/hooks/useIsApp';
 import { APP_APK_URL } from '@/config/download';
 
@@ -51,35 +54,31 @@ const features = [
   },
 ];
 
-const mockScreens = [
+const quickSteps = [
   {
-    title: 'Match Lobby',
-    subtitle: 'Daily Solo, Duo & Squad tournaments with verified players',
-    tag: 'LOBBY',
-    image: '/maps/bermuda.jpg',
-    badge: 'Bermuda Ranked',
+    step: '01',
+    icon: Download,
+    title: 'Download the APK',
+    desc: 'Tap Download Android APK and allow "Install unknown apps" when prompted. Lightweight 7.5 MB install.',
   },
   {
-    title: 'Official FF Maps',
-    subtitle: 'Compete on Bermuda, Kalahari, Purgatory & Alpine',
-    tag: 'MAPS',
-    image: '/maps/kalahari.jpg',
-    badge: 'Competitive Pool',
+    step: '02',
+    icon: Smartphone,
+    title: 'Link UID & Join Match',
+    desc: 'Verify your Free Fire UID once, pick a Solo, Duo, or Squad lobby, and get your Room ID 15 min before kick-off.',
   },
   {
-    title: 'Live Leaderboards',
-    subtitle: 'Track your match statistics, top frags, and prize standings',
-    tag: 'RANKINGS',
-    image: '/maps/purgatory.jpg',
-    badge: 'Tier Rankings',
+    step: '03',
+    icon: Trophy,
+    title: 'Win & Withdraw via UPI',
+    desc: 'Per-kill and placement prizes are verified and credited directly to your NeoBattle wallet for fast UPI payouts.',
   },
-  {
-    title: 'Instant Cashout',
-    subtitle: 'Track winning balances and request quick UPI withdrawals',
-    tag: 'WALLET',
-    image: '/maps/nexterra.jpg',
-    badge: 'Direct UPI',
-  },
+];
+
+const trustCues = [
+  { icon: ShieldCheck, label: 'Signed & Virus-Free' },
+  { icon: Zap, label: 'Instant Room IDs' },
+  { icon: Wallet, label: 'Direct UPI Payouts' },
 ];
 
 export default function HomePage() {
@@ -109,6 +108,11 @@ export default function HomePage() {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, []);
+
+  // Never flash or render the APK download landing / mockup showcase inside the Capacitor Android app
+  if (isApp) {
+    return null;
+  }
 
   return (
     <div className="relative website-home min-h-screen bg-black text-white selection:bg-orange-500 selection:text-black">
@@ -143,85 +147,133 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* 2. HERO SECTION */}
-      <section className="relative z-10 pt-16 pb-14 md:pt-24 md:pb-20 overflow-hidden">
+      {/* 2. HERO SECTION: Side-by-side desktop (copy + CTA left, interactive phone showcase right) */}
+      <section className="relative z-10 pt-10 pb-14 md:pt-16 md:pb-20 lg:pt-20 lg:pb-24 overflow-hidden">
         {/* Ambient background glow */}
-        <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[540px] h-[540px] bg-gradient-to-tr from-orange-500/15 via-red-500/10 to-transparent rounded-full blur-3xl opacity-60" />
+        <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] bg-gradient-to-tr from-orange-500/15 via-red-500/10 to-blue-500/10 rounded-full blur-3xl opacity-65" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="max-w-3xl mx-auto">
-            {/* Platform badge */}
-            <motion.div
-              initial={{ opacity: 0, y: -15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 backdrop-blur-md mb-6"
-            >
-              <LogoAsset className="h-4 w-auto" />
-              <span className="text-orange-400 text-xs sm:text-sm font-semibold tracking-wider uppercase">
-                India&apos;s Elite Free Fire Esports Arena
-              </span>
-            </motion.div>
-
-            {/* Main Headline */}
-            <motion.h1
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.1 }}
-              className="text-4xl sm:text-6xl md:text-7xl font-display font-black leading-[1.08] tracking-tight mb-6"
-            >
-              NeoBattle — Compete in Daily Free Fire Tournaments
-            </motion.h1>
-
-            {/* Subtitle */}
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-              className="text-base sm:text-lg md:text-xl text-zinc-300 max-w-2xl mx-auto mb-9 leading-relaxed font-normal"
-            >
-              India&apos;s ultimate esports platform. Join verified matches, track kills automatically, receive instant room credentials, and cash out winnings directly via UPI.
-            </motion.p>
-
-            {/* ONE Unified Hero Download Area: Android & iOS */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-              className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-xl mx-auto w-full"
-            >
-              {/* Android Primary CTA */}
-              <a
-                href={APP_APK_URL}
-                download="neobattle.apk"
-                className="w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl text-base font-bold text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/25 active:scale-95 transition-all cursor-pointer"
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+            {/* LEFT COLUMN: Copy, APK badge, animated CTA, trust strip */}
+            <div className="lg:col-span-6 text-center lg:text-left">
+              {/* Platform badge */}
+              <motion.div
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45 }}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 backdrop-blur-md mb-5"
               >
-                <AndroidIcon className="w-5 h-5 text-black shrink-0" />
-                <span className="whitespace-nowrap">Download Android APK</span>
-              </a>
+                <LogoAsset className="h-4 w-auto" />
+                <span className="text-orange-400 text-[11px] sm:text-xs font-semibold tracking-wider uppercase">
+                  India&apos;s Elite Free Fire Esports Arena
+                </span>
+              </motion.div>
 
-              {/* iOS Clean Secondary CTA */}
-              <button
-                type="button"
-                onClick={() => setIosModalOpen(true)}
-                className="w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl text-base font-bold text-white border border-white/20 bg-white/5 hover:bg-white/10 hover:border-orange-500/40 active:scale-95 transition-all shadow-lg cursor-pointer"
+              {/* Main Headline */}
+              <motion.h1
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.08 }}
+                className="text-4xl sm:text-5xl xl:text-6xl font-display font-black leading-[1.08] tracking-tight mb-5"
               >
-                <AppleIcon className="w-5 h-5 text-white shrink-0" />
-                <span className="whitespace-nowrap">Install on iPhone (iOS)</span>
-              </button>
-            </motion.div>
+                Play Daily <span className="gradient-text">Free Fire</span> Tournaments
+              </motion.h1>
 
-            <p className="mt-4 text-xs text-zinc-500 flex items-center justify-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              100% Virus-Free • Instant Room ID &amp; Password Access
-            </p>
+              {/* Subtitle */}
+              <motion.p
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.16 }}
+                className="text-base sm:text-lg text-zinc-300 max-w-xl mx-auto lg:mx-0 mb-6 leading-relaxed font-normal"
+              >
+                Join verified matches, get instant Room IDs, track per-kill verified results, and cash out winnings directly via UPI — built exclusively for mobile.
+              </motion.p>
 
-            {/* Subtle mode tag for test compatibility */}
-            <div className="mt-8 text-center">
-              <p className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-orange-500/20 bg-orange-500/5 text-xs text-zinc-400 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Compete in Daily Solo, Duo &amp; Squad Tournaments</p>
+              {/* APK Version & Size Badge */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.22 }}
+                className="inline-flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-6"
+              >
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Android APK • v1.0
+                </span>
+                <span className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-300">
+                  Size: ~7.5 MB
+                </span>
+                <span className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-300">
+                  Android 8.0+
+                </span>
+              </motion.div>
+
+              {/* Unified Hero Download Area: Android (with subtle glow pulse) & iOS */}
+              <motion.div
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.28 }}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3.5 max-w-xl mx-auto lg:mx-0 w-full"
+              >
+                {/* Android Primary CTA with subtle GPU-friendly animated glow */}
+                <div className="relative w-full sm:w-auto">
+                  <div
+                    className="apk-cta-glow pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-orange-500/60 via-amber-400/50 to-orange-500/60 blur-lg"
+                    aria-hidden="true"
+                  />
+                  <a
+                    href={APP_APK_URL}
+                    download="neobattle.apk"
+                    className="relative w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-base font-bold text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/25 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <AndroidIcon className="w-5 h-5 text-black shrink-0" />
+                    <span className="whitespace-nowrap">Download Android APK</span>
+                  </a>
+                </div>
+
+                {/* iOS Clean Secondary CTA */}
+                <button
+                  type="button"
+                  onClick={() => setIosModalOpen(true)}
+                  className="w-full sm:w-auto min-h-[56px] flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl text-base font-bold text-white border border-white/20 bg-white/5 hover:bg-white/10 hover:border-orange-500/40 active:scale-[0.98] transition-all shadow-lg cursor-pointer"
+                >
+                  <AppleIcon className="w-5 h-5 text-white shrink-0" />
+                  <span className="whitespace-nowrap">Install on iPhone</span>
+                </button>
+              </motion.div>
+
+              {/* Trust Strip */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.36 }}
+                className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2.5 text-xs text-zinc-400"
+              >
+                {trustCues.map((cue) => (
+                  <span key={cue.label} className="inline-flex items-center gap-1.5">
+                    <cue.icon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>{cue.label}</span>
+                  </span>
+                ))}
+              </motion.div>
+
+              {/* Subtle mode tag for test compatibility */}
+              <div className="mt-7 text-center lg:text-left">
+                <p className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-orange-500/20 bg-orange-500/5 text-xs text-zinc-400 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  Compete in Daily Solo, Duo &amp; Squad Tournaments</p>
+              </div>
             </div>
+
+            {/* RIGHT COLUMN: Interactive Phone Mockup Showcase */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.2 }}
+              className="lg:col-span-6 w-full"
+            >
+              <PhoneMockupShowcase />
+            </motion.div>
           </div>
         </div>
       </section>
@@ -262,57 +314,98 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. APP SCREENSHOTS / MOCKUP GALLERY */}
+      {/* 5. QUICK START: 3 STEPS TO PLAY + BOTTOM CTA */}
       <section className="relative z-10 py-16 md:py-24 border-t border-white/5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-14">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5 }}
+            className="text-center max-w-2xl mx-auto mb-14"
+          >
             <span className="text-xs uppercase tracking-widest text-orange-400 font-semibold">
-              Live Inside The App
+              Start Playing in Minutes
             </span>
             <h2 className="text-3xl sm:text-4xl font-display font-bold mt-2">
-              Inside the <span className="gradient-text">NeoBattle App</span>
+              Ready in <span className="gradient-text">3 Simple Steps</span>
             </h2>
             <p className="mt-3 text-sm sm:text-base text-zinc-400">
-              Experience seamless esports tournaments built exclusively for mobile.
+              No complicated setup — install, link your Free Fire UID, and drop into your first match.
             </p>
-          </div>
+          </motion.div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {mockScreens.map((card) => (
-              <div
-                key={card.title}
-                className="glass-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 hover:border-orange-500/40 transition-all duration-300"
+          <div className="grid md:grid-cols-3 gap-6">
+            {quickSteps.map((item, i) => (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.45, delay: i * 0.1 }}
+                className="glass-card relative rounded-2xl p-6 border border-white/10 hover:border-orange-500/35 hover:-translate-y-1 transition-all duration-300"
               >
-                <div className="relative h-48 w-full overflow-hidden bg-black/60">
-                  <img
-                    src={card.image}
-                    alt={card.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-                  <div className="absolute top-3 left-3">
-                    <span className="rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase text-orange-400 border border-orange-500/30 backdrop-blur-xs">
-                      {card.tag}
-                    </span>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="inline-flex p-3 rounded-xl bg-gradient-to-br from-orange-500/20 to-blue-500/15 border border-white/10">
+                    <item.icon className="w-5 h-5 text-orange-400" />
                   </div>
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs font-semibold text-white drop-shadow">
-                    <span>{card.badge}</span>
-                  </div>
+                  <span className="font-mono text-xs font-bold tracking-widest text-zinc-500">
+                    STEP {item.step}
+                  </span>
                 </div>
-
-                <div className="p-5">
-                  <h3 className="font-display font-bold text-base text-white group-hover:text-orange-400 transition-colors">
-                    {card.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                    {card.subtitle}
-                  </p>
-                </div>
-              </div>
+                <h3 className="font-display font-bold text-lg text-white mb-2">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  {item.desc}
+                </p>
+              </motion.div>
             ))}
           </div>
+
+          {/* Bottom compact download banner */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5, delay: 0.15 }}
+            className="mt-14 glass-card rounded-3xl border border-orange-500/25 p-6 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 bg-gradient-to-r from-orange-500/[0.08] via-zinc-950/80 to-blue-500/[0.08]"
+          >
+            <div className="text-center md:text-left">
+              <h3 className="text-2xl sm:text-3xl font-display font-bold text-white">
+                Ready to drop in?
+              </h3>
+              <p className="mt-2 text-sm text-zinc-400 flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Free to download
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Verified matches
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Fast UPI cashout
+                </span>
+              </p>
+            </div>
+
+            <div className="relative shrink-0 w-full md:w-auto">
+              <div
+                className="apk-cta-glow pointer-events-none absolute -inset-1 rounded-2xl bg-gradient-to-r from-orange-500/50 via-amber-400/40 to-orange-500/50 blur-lg"
+                aria-hidden="true"
+              />
+              <a
+                href={APP_APK_URL}
+                download="neobattle.apk"
+                className="relative w-full md:w-auto min-h-[54px] flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-sm sm:text-base font-bold text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <AndroidIcon className="w-5 h-5 text-black shrink-0" />
+                <span>Download APK (~7.5 MB)</span>
+              </a>
+            </div>
+          </motion.div>
         </div>
       </section>
 

@@ -157,8 +157,56 @@ body::-webkit-scrollbar {
   animation: pwa-border-shimmer 6s ease-in-out infinite;
 }
 
+/* APK Download Landing — 60fps GPU-composited micro-interactions */
+@keyframes apk-cta-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.03);
+  }
+}
+
+.apk-cta-glow {
+  animation: apk-cta-glow 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes phone-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.phone-float-slow {
+  animation: phone-float 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.phone-float-delayed {
+  animation: phone-float 6.4s ease-in-out 1.2s infinite;
+  will-change: transform;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pwa-pill-border {
+  .pwa-pill-border,
+  .apk-cta-glow,
+  .phone-float-slow,
+  .phone-float-delayed {
     animation: none !important;
   }
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { APP_APK_URL } from '@/config/download';
+import { useIsApp } from '@/hooks/useIsApp';
 
 export { APP_APK_URL };
 
@@ -78,6 +79,7 @@ export const IOS_STEPS = [
 ] as const;
 
 export default function DownloadSection({ hidden = true }: { hidden?: boolean } = {}) {
+  const isAppMode = useIsApp();
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIosModalOpen, setIsIosModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -149,17 +151,17 @@ export default function DownloadSection({ hidden = true }: { hidden?: boolean } 
 
         showToast("Allow 'Install unknown apps' when asked.");
       } else {
-        showToast('Android app coming soon');
+        showToast('APK download is temporarily unavailable. Please try again.');
       }
     } catch {
-      showToast('Android app coming soon');
+      showToast('APK download is temporarily unavailable. Please try again.');
     } finally {
       setIsCheckingApk(false);
     }
   };
 
   // Hide the whole section when already running as an installed app, or when hidden
-  if (isInstalled || hidden) {
+  if (isAppMode || isInstalled || hidden) {
     return null;
   }
 
@@ -184,27 +186,33 @@ export default function DownloadSection({ hidden = true }: { hidden?: boolean } 
             {/* Pill-shaped buttons: stacked full-width on phones <= 430px, side by side if room */}
             <div className="flex flex-col min-[480px]:flex-row gap-3.5 w-full">
               {/* Android Download Button */}
-              <a
-                href={APP_APK_URL}
-                download
-                onClick={handleAndroidClick}
-                className="group relative p-[1px] rounded-full pwa-pill-border w-full min-w-0 transition-transform duration-200 active:scale-[0.98] shadow-lg shadow-black/40 block focus:outline-none focus:ring-2 focus:ring-neo-400/50 cursor-pointer"
-                title="Download NeoBattle APK for Android"
-              >
-                <div className="w-full min-h-[56px] px-5 py-2.5 rounded-full bg-[#0c0c14]/85 hover:bg-[#0c0c14]/75 backdrop-blur-md flex items-center gap-3.5 transition-colors">
-                  <div className="w-10 h-10 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0 shadow-inner group-hover:bg-white/[0.12] transition-colors">
-                    <AndroidIcon className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="relative w-full min-w-0">
+                <div
+                  className="apk-cta-glow pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500/40 via-amber-400/30 to-blue-500/30 blur-md"
+                  aria-hidden="true"
+                />
+                <a
+                  href={APP_APK_URL}
+                  download
+                  onClick={handleAndroidClick}
+                  className="group relative p-[1px] rounded-full pwa-pill-border w-full min-w-0 transition-transform duration-200 active:scale-[0.98] shadow-lg shadow-black/40 block focus:outline-none focus:ring-2 focus:ring-neo-400/50 cursor-pointer"
+                  title="Download NeoBattle APK for Android"
+                >
+                  <div className="w-full min-h-[56px] px-5 py-2.5 rounded-full bg-[#0c0c14]/85 hover:bg-[#0c0c14]/75 backdrop-blur-md flex items-center gap-3.5 transition-colors">
+                    <div className="w-10 h-10 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0 shadow-inner group-hover:bg-white/[0.12] transition-colors">
+                      <AndroidIcon className="w-5 h-5 text-emerald-400 shrink-0" />
+                    </div>
+                    <div className="text-left flex flex-col justify-center min-w-0">
+                      <span className="text-[11px] text-zinc-400 font-medium leading-tight block truncate">
+                        Download for
+                      </span>
+                      <span className="text-base font-bold text-white tracking-wide block leading-tight mt-0.5">
+                        Android
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-left flex flex-col justify-center min-w-0">
-                    <span className="text-[11px] text-zinc-400 font-medium leading-tight block truncate">
-                      Download for
-                    </span>
-                    <span className="text-base font-bold text-white tracking-wide block leading-tight mt-0.5">
-                      Android
-                    </span>
-                  </div>
-                </div>
-              </a>
+                </a>
+              </div>
 
               {/* iOS Add to Home Screen Button */}
               <button
