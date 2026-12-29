@@ -9,6 +9,7 @@ import {
 import { teamApi, Team, TeamJoinRequest, resolveAssetUrl } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 import Avatar from '@/components/Avatar';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Props {
   open: boolean;
@@ -32,6 +33,7 @@ export default function TeamManagementModal({ open, onClose, myTeam, userId, onT
   const [pendingRequests, setPendingRequests] = useState<TeamJoinRequest[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'leave' | 'disband' | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -149,32 +151,27 @@ export default function TeamManagementModal({ open, onClose, myTeam, userId, onT
     }
   };
 
-  const handleLeave = async () => {
-    if (!confirm('Are you sure you want to leave this team?')) return;
-    setLoading(true);
-    setError('');
-    try {
-      await teamApi.leave();
-      setSuccess('Left team successfully');
-      onTeamChange(null);
-      setTimeout(() => {
-        onClose();
-        resetForm();
-      }, 400);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
+  const handleLeave = () => {
+    setConfirmAction('leave');
   };
 
-  const handleDisband = async () => {
-    if (!confirm('Are you sure you want to permanently disband this team? All members will be removed.')) return;
+  const handleDisband = () => {
+    setConfirmAction('disband');
+  };
+
+  const executeConfirmedTeamAction = async () => {
+    if (!confirmAction) return;
     setLoading(true);
     setError('');
     try {
-      await teamApi.disband(myTeam!.id);
-      setSuccess('Team disbanded successfully');
+      if (confirmAction === 'leave') {
+        await teamApi.leave();
+        setSuccess('Left team successfully');
+      } else {
+        await teamApi.disband(myTeam!.id);
+        setSuccess('Team disbanded successfully');
+      }
+      setConfirmAction(null);
       onTeamChange(null);
       setTimeout(() => {
         onClose();
@@ -182,6 +179,7 @@ export default function TeamManagementModal({ open, onClose, myTeam, userId, onT
       }, 400);
     } catch (err) {
       setError(getErrorMessage(err));
+      setConfirmAction(null);
     } finally {
       setLoading(false);
     }
@@ -586,6 +584,21 @@ export default function TeamManagementModal({ open, onClose, myTeam, userId, onT
           </motion.div>
         </motion.div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={confirmAction === 'disband' ? 'Disband Team Permanently?' : 'Leave Team?'}
+        description={
+          confirmAction === 'disband'
+            ? 'All members will be removed and this team cannot be recovered.'
+            : 'Are you sure you want to leave this team?'
+        }
+        confirmLabel={confirmAction === 'disband' ? 'Disband Team' : 'Leave Team'}
+        variant="danger"
+        loading={loading}
+        onConfirm={executeConfirmedTeamAction}
+        onClose={() => setConfirmAction(null)}
+      />
     </AnimatePresence>
   );
 }

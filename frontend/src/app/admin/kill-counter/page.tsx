@@ -18,6 +18,7 @@ import {
 import { ScreenRegionCropper, DEFAULT_KILL_FEED_CROP } from '@/components/ScreenRegionCropper';
 import { getErrorMessage } from '@/lib/api';
 import { sanitizeMediaUrl } from '@/utils/sanitizeUrl';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface PlayerCandidate {
   id: string;
@@ -72,6 +73,8 @@ interface UnmatchedDetection {
 }
 
 export default function AdminKillCounterPage() {
+  const [confirmSwitchOpen, setConfirmSwitchOpen] = useState(false);
+  const [alertErrorMsg, setAlertErrorMsg] = useState<string | null>(null);
   const router = useRouter();
   const { user, loading: authLoading, isAdmin, isSuperAdmin } = useAuth();
 
@@ -298,12 +301,7 @@ export default function AdminKillCounterPage() {
     await loadRosterForTournament(selectedTournament);
   };
 
-  const handleResetTournament = () => {
-    if (analyzing) {
-      if (!confirm('Analysis is currently in progress. Are you sure you want to switch tournaments?')) {
-        return;
-      }
-    }
+  const performResetTournament = () => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     setConfirmedTournament(null);
     setSelectedTournament(null);
@@ -322,6 +320,14 @@ export default function AdminKillCounterPage() {
     setUnmatchedDetections([]);
     setAnalysisError(null);
     setSubmitSuccessMsg('');
+  };
+
+  const handleResetTournament = () => {
+    if (analyzing) {
+      setConfirmSwitchOpen(true);
+      return;
+    }
+    performResetTournament();
   };
 
   // Video File Selection
@@ -588,7 +594,7 @@ export default function AdminKillCounterPage() {
       setSubmitSuccessMsg(res.message || 'Final kill list submitted successfully!');
       setShowConfirmModal(false);
     } catch (err) {
-      alert(getErrorMessage(err));
+      setAlertErrorMsg(getErrorMessage(err));
     } finally {
       setFinalizing(false);
     }
@@ -1472,6 +1478,30 @@ export default function AdminKillCounterPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ConfirmModal
+        open={confirmSwitchOpen}
+        title="Switch Tournament?"
+        description="AI analysis is currently in progress. Switching tournaments will stop polling and clear the current session."
+        confirmLabel="Switch Tournament"
+        variant="warning"
+        onConfirm={() => {
+          setConfirmSwitchOpen(false);
+          performResetTournament();
+        }}
+        onClose={() => setConfirmSwitchOpen(false)}
+      />
+
+      <ConfirmModal
+        open={Boolean(alertErrorMsg)}
+        title="Failed to Save Kills"
+        description={alertErrorMsg || ''}
+        confirmLabel="Got It"
+        variant="danger"
+        hideCancel
+        onConfirm={() => setAlertErrorMsg(null)}
+        onClose={() => setAlertErrorMsg(null)}
+      />
     </div>
   );
 }

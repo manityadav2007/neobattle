@@ -18,10 +18,12 @@ import { ScreenRegionCropper, DEFAULT_KILL_FEED_CROP } from '@/components/Screen
 import { getErrorMessage } from '@/lib/api';
 import LeagueBadge from '@/components/LeagueBadge';
 import TeamManagementModal from '@/components/TeamManagementModal';
+import ConfirmModal from '@/components/ConfirmModal';
 import Avatar from '@/components/Avatar';
 import { sanitizeMediaUrl } from '@/utils/sanitizeUrl';
 
 export default function TournamentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const [confirmAction, setConfirmAction] = useState<'distribute' | 'end' | null>(null);
   const { id } = use(params);
   const router = useRouter();
   const { user, isSuperAdmin, isAdmin } = useAuth();
@@ -566,42 +568,48 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ id:
     (tournament.status === 'COMPLETED' || tournament.status === 'ACTIVE') &&
     mySubmission?.status !== 'APPROVED';
 
-  const handleDistributePrizes = async () => {
+  const handleDistributePrizes = () => {
     if (!tournament) return;
-    const lines = [
-      firstPlace > 0 && `1st: ${formatCurrency(firstPlace)}`,
-      secondPlace > 0 && `2nd: ${formatCurrency(secondPlace)}`,
-      thirdPlace > 0 && `3rd: ${formatCurrency(thirdPlace)}`,
-      Number(tournament.hostCommission) > 0 && `Host commission: ${formatCurrency(Number(tournament.hostCommission))}`,
-    ].filter(Boolean);
-    if (!confirm(`Approve & distribute prizes for "${tournament.title}"?\n\n${lines.join('\n')}\n\nThis credits winners' and the host's wallets instantly and cannot be undone.`)) return;
-    setDistributing(true);
-    setRegisterError('');
-    setMessage('');
-    try {
-      const res = await adminApi.distributePrizes(tournament.id);
-      setMessage(res.message || 'Prizes distributed!');
-      window.location.reload();
-    } catch (err) {
-      setRegisterError(getErrorMessage(err));
-    } finally {
-      setDistributing(false);
-    }
+    setConfirmAction('distribute');
   };
 
-  const handleEndTournament = async () => {
-    if (!confirm('Mark this tournament as COMPLETED? This cannot be undone.')) return;
-    setEndingTournament(true);
-    setRegisterError('');
-    setMessage('');
-    try {
-      await tournamentApi.complete(tournament!.id);
-      setMessage('Tournament marked as completed!');
-      window.location.reload();
-    } catch (err) {
-      setRegisterError(getErrorMessage(err));
-    } finally {
-      setEndingTournament(false);
+  const handleEndTournament = () => {
+    if (!tournament) return;
+    setConfirmAction('end');
+  };
+
+  const executeConfirmedDetailAction = async () => {
+    if (!confirmAction || !tournament) return;
+    if (confirmAction === 'distribute') {
+      setDistributing(true);
+      setRegisterError('');
+      setMessage('');
+      try {
+        const res = await adminApi.distributePrizes(tournament.id);
+        setMessage(res.message || 'Prizes distributed!');
+        setConfirmAction(null);
+        window.location.reload();
+      } catch (err) {
+        setRegisterError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setDistributing(false);
+      }
+    } else {
+      setEndingTournament(true);
+      setRegisterError('');
+      setMessage('');
+      try {
+        await tournamentApi.complete(tournament.id);
+        setMessage('Tournament marked as completed!');
+        setConfirmAction(null);
+        window.location.reload();
+      } catch (err) {
+        setRegisterError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setEndingTournament(false);
+      }
     }
   };
 
@@ -2172,6 +2180,35 @@ export default function TournamentDetailPage({ params }: { params: Promise<{ id:
           onTeamChange={fetchMyTeam}
         />
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction === 'distribute'
+            ? 'Approve & Distribute Prizes?'
+            : 'End Tournament?'
+        }
+        description={
+          confirmAction === 'distribute'
+            ? `Distribute prize pool for "${tournament?.title || 'this tournament'}"? This credits winners' and the host's wallets instantly and cannot be undone.`
+            : 'Mark this tournament as COMPLETED? This cannot be undone.'
+        }
+        bullets={
+          confirmAction === 'distribute'
+            ? ([
+                firstPlace > 0 && `1st Place: ${formatCurrency(firstPlace)}`,
+                secondPlace > 0 && `2nd Place: ${formatCurrency(secondPlace)}`,
+                thirdPlace > 0 && `3rd Place: ${formatCurrency(thirdPlace)}`,
+                tournament && Number(tournament.hostCommission) > 0 && `Host commission: ${formatCurrency(Number(tournament.hostCommission))}`,
+              ].filter(Boolean) as string[])
+            : undefined
+        }
+        confirmLabel={confirmAction === 'distribute' ? 'Distribute Prizes' : 'Mark Completed'}
+        variant={confirmAction === 'distribute' ? 'success' : 'warning'}
+        loading={distributing || endingTournament}
+        onConfirm={executeConfirmedDetailAction}
+        onClose={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

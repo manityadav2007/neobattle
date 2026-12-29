@@ -1095,7 +1095,7 @@ function DepositContent() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmitClaim} className="space-y-4">
+              <form onSubmit={handleSubmitClaim} noValidate className="space-y-4">
                 {/* Prefilled, read-only exact amount with paise */}
                 <div>
                   <label className="text-xs font-semibold text-zinc-300 block mb-1">

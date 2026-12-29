@@ -213,7 +213,7 @@ export default function HelpFeedbackPage() {
                       : 'Tell us what you love or what we can improve.'}
                   </p>
 
-                  <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+                  <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
                     <div>
                       <label className="block text-sm font-medium text-zinc-300 mb-1.5">Subject</label>
                       <input

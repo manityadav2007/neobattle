@@ -303,7 +303,7 @@ export default function SettingsPage() {
       <div className="space-y-8">
         <div>
           <h3 className="text-base font-semibold text-white mb-4">Change Password</h3>
-          <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+          <form onSubmit={handleChangePassword} noValidate className="space-y-4 max-w-md">
             <div>
               <label className="block text-sm font-medium text-zinc-300 mb-1.5">Current Password</label>
               <div className="relative">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, MessageSquareMore, Bug, CheckCircle, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Ticket {
   id: string;
@@ -17,6 +18,8 @@ interface Ticket {
 export default function AdminSupportPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchTickets = async () => {
     try {
@@ -42,13 +45,21 @@ export default function AdminSupportPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this ticket permanently?')) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await api.delete(`/support/${id}`);
+      await api.delete(`/support/${deleteTargetId}`);
+      setDeleteTargetId(null);
       fetchTickets();
     } catch (err) {
       console.error('[AdminSupport] Failed to delete ticket:', err);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -150,6 +161,17 @@ export default function AdminSupportPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTargetId)}
+        title="Delete Support Ticket?"
+        description="This ticket will be permanently removed from the support dashboard. This action cannot be undone."
+        confirmLabel="Delete Ticket"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

@@ -191,7 +191,7 @@ function ForgotPasswordContent() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleResetPassword} className="space-y-5">
+            <form onSubmit={handleResetPassword} noValidate className="space-y-5">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-sm font-medium text-zinc-400">Registered Email Address</label>

@@ -20,7 +20,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [otpSuccess, setOtpSuccess] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; otp?: string; username?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; otp?: string; username?: string; password?: string }>({});
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
@@ -99,16 +99,38 @@ export default function RegisterPage() {
     setError('');
     setFieldErrors({});
 
+    const nextErrors: { username?: string; email?: string; otp?: string; password?: string } = {};
+    if (!form.username.trim()) {
+      nextErrors.username = 'Please choose a username.';
+    } else if (usernameStatus === 'invalid') {
+      nextErrors.username = 'Letters and numbers only, 3-20 characters.';
+    } else if (usernameStatus === 'taken') {
+      nextErrors.username = 'This username is already taken.';
+    }
+    const trimmedEmail = form.email.trim().toLowerCase();
+    if (!trimmedEmail) {
+      nextErrors.email = 'Please enter your email address.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
     const cleanedOtp = form.otp.trim();
     if (!OTP_REGEX.test(cleanedOtp)) {
-      setFieldErrors({ otp: 'Please enter the 6-digit OTP sent to your email' });
+      nextErrors.otp = 'Please enter the 6-digit OTP sent to your email.';
+    }
+    if (!form.password) {
+      nextErrors.password = 'Please create a password.';
+    } else if (form.password.length < 8) {
+      nextErrors.password = 'Password must be at least 8 characters.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
       return;
     }
 
     setLoading(true);
     try {
       await authApi.register({
-        email: form.email.trim().toLowerCase(),
+        email: trimmedEmail,
         otp: cleanedOtp,
         username: form.username.trim(),
         password: form.password,
@@ -153,7 +175,7 @@ export default function RegisterPage() {
           <p className="text-zinc-400 mt-1.5 text-sm">Create your NEOBATTLE warrior account</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -193,9 +215,12 @@ export default function RegisterPage() {
                   setForm({ ...form, username: e.target.value });
                   if (fieldErrors.username) setFieldErrors({ ...fieldErrors, username: undefined });
                 }}
-                className="input-field w-full pl-10 pr-10 py-3 rounded-lg text-white"
+                className={`input-field w-full pl-10 pr-10 py-3 rounded-lg text-white ${
+                  fieldErrors.username || usernameStatus === 'taken' || usernameStatus === 'invalid'
+                    ? 'border border-red-500/60 focus:border-red-400'
+                    : ''
+                }`}
                 placeholder="alphanumeric username"
-                required
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2">
                 {usernameStatus === 'checking' && <Loader2 className="w-4 h-4 text-zinc-400 animate-spin" />}
@@ -225,9 +250,10 @@ export default function RegisterPage() {
                     setForm({ ...form, email: e.target.value });
                     if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: undefined });
                   }}
-                  className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
+                  className={`input-field w-full pl-10 pr-4 py-3 rounded-lg text-white ${
+                    fieldErrors.email ? 'border border-red-500/60 focus:border-red-400' : ''
+                  }`}
                   placeholder="you@example.com"
-                  required
                 />
               </div>
               <button
@@ -267,13 +293,17 @@ export default function RegisterPage() {
                   setForm({ ...form, otp: digits });
                   if (fieldErrors.otp) setFieldErrors({ ...fieldErrors, otp: undefined });
                 }}
-                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white tracking-[0.25em] font-mono"
+                className={`input-field w-full pl-10 pr-4 py-3 rounded-lg text-white tracking-[0.25em] font-mono ${
+                  fieldErrors.otp ? 'border border-red-500/60 focus:border-red-400' : ''
+                }`}
                 placeholder="6-digit code"
-                required
               />
             </div>
             {fieldErrors.otp && (
-              <p className="mt-1 text-xs text-red-400">{fieldErrors.otp}</p>
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-red-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.otp}</span>
+              </p>
             )}
           </div>
 
@@ -285,10 +315,14 @@ export default function RegisterPage() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="input-field w-full pl-10 pr-11 py-3 rounded-lg text-white"
+                onChange={(e) => {
+                  setForm({ ...form, password: e.target.value });
+                  if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: undefined });
+                }}
+                className={`input-field w-full pl-10 pr-11 py-3 rounded-lg text-white ${
+                  fieldErrors.password ? 'border border-red-500/60 focus:border-red-400' : ''
+                }`}
                 placeholder="Min 8 chars, upper, lower, number"
-                required
               />
               <button
                 type="button"
@@ -299,6 +333,12 @@ export default function RegisterPage() {
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            {fieldErrors.password && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-red-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.password}</span>
+              </p>
+            )}
           </div>
 
           <button

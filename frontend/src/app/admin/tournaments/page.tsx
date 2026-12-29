@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { tournamentApi, adminApi, formatCurrency, formatDate, getStatusColor, resolveAssetUrl, type Tournament } from '@/lib/services';
 import { calculateCommission, type CommissionBreakdown } from '@/lib/commission';
 import { getErrorMessage } from '@/lib/api';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface TournamentMember {
   id: string;
@@ -61,6 +62,7 @@ interface TournamentEntry {
 const round2 = (val: any) => Math.round(Number(val) || 0);
 
 export default function AdminTournamentsPage() {
+  const [confirmAction, setConfirmAction] = useState<{ type: 'delete' | 'end'; tournament: Tournament } | null>(null);
   const router = useRouter();
   const { user, loading: authLoading, isSuperAdmin, isAdmin } = useAuth();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -316,49 +318,47 @@ export default function AdminTournamentsPage() {
     }
   };
 
-  const handleDeleteTournament = async (t: Tournament) => {
-    const isConfirmed = confirm(
-      `Are you sure you want to permanently delete "${t.title}"?\n\n` +
-      `• Any held player entry fees will be automatically refunded to their wallets.\n` +
-      `• This tournament will be permanently removed from the database.\n\n` +
-      `This action cannot be undone.`
-    );
-    if (!isConfirmed) return;
-
-    setDeletingId(t.id);
-    setError('');
-    setSuccessMsg('');
-    try {
-      await tournamentApi.delete(t.id);
-      setTournaments((prev) => prev.filter((item) => item.id !== t.id));
-      setSuccessMsg(`Tournament "${t.title}" deleted successfully.`);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setDeletingId(null);
-    }
+  const handleDeleteTournament = (t: Tournament) => {
+    setConfirmAction({ type: 'delete', tournament: t });
   };
 
-  const handleEndTournament = async (t: Tournament) => {
-    const isConfirmed = confirm(
-      `Are you sure you want to end active tournament "${t.title}"?\n\n` +
-      `• Status will be marked as COMPLETED.\n` +
-      `• Match ends and prize distribution or winner submission can take place.\n\n` +
-      `Do you want to proceed?`
-    );
-    if (!isConfirmed) return;
+  const handleEndTournament = (t: Tournament) => {
+    setConfirmAction({ type: 'end', tournament: t });
+  };
 
-    setEndingId(t.id);
-    setError('');
-    setSuccessMsg('');
-    try {
-      await tournamentApi.complete(t.id);
-      setTournaments((prev) => prev.map((item) => (item.id === t.id ? { ...item, status: 'COMPLETED' } : item)));
-      setSuccessMsg(`Tournament "${t.title}" ended and marked as COMPLETED.`);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setEndingId(null);
+  const executeConfirmedTournamentAction = async () => {
+    if (!confirmAction) return;
+    const { type, tournament: t } = confirmAction;
+    if (type === 'delete') {
+      setDeletingId(t.id);
+      setError('');
+      setSuccessMsg('');
+      try {
+        await tournamentApi.delete(t.id);
+        setTournaments((prev) => prev.filter((item) => item.id !== t.id));
+        setSuccessMsg(`Tournament "${t.title}" deleted successfully.`);
+        setConfirmAction(null);
+      } catch (err) {
+        setError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setDeletingId(null);
+      }
+    } else {
+      setEndingId(t.id);
+      setError('');
+      setSuccessMsg('');
+      try {
+        await tournamentApi.complete(t.id);
+        setTournaments((prev) => prev.map((item) => (item.id === t.id ? { ...item, status: 'COMPLETED' } : item)));
+        setSuccessMsg(`Tournament "${t.title}" ended and marked as COMPLETED.`);
+        setConfirmAction(null);
+      } catch (err) {
+        setError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setEndingId(null);
+      }
     }
   };
 
@@ -1540,6 +1540,47 @@ export default function AdminTournamentsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.type === 'delete'
+            ? 'Delete Tournament Permanently?'
+            : 'End Active Tournament?'
+        }
+        description={
+          confirmAction
+            ? confirmAction.type === 'delete'
+              ? `Are you sure you want to permanently delete "${confirmAction.tournament.title}"?`
+              : `Are you sure you want to end "${confirmAction.tournament.title}"?`
+            : ''
+        }
+        bullets={
+          confirmAction?.type === 'delete'
+            ? [
+                'Any held player entry fees will be automatically refunded to their wallets.',
+                'This tournament will be permanently removed from the database.',
+                'This action cannot be undone.',
+              ]
+            : [
+                'Status will be marked as COMPLETED.',
+                'Match ends and prize distribution or winner submission can take place.',
+              ]
+        }
+        confirmLabel={
+          confirmAction?.type === 'delete' ? 'Delete Tournament' : 'End Tournament'
+        }
+        variant={confirmAction?.type === 'delete' ? 'danger' : 'warning'}
+        loading={
+          Boolean(
+            confirmAction &&
+              (deletingId === confirmAction.tournament.id ||
+                endingId === confirmAction.tournament.id)
+          )
+        }
+        onConfirm={executeConfirmedTournamentAction}
+        onClose={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

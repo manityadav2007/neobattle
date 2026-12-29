@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface BroadcastHistoryItem {
   id: string;
@@ -41,6 +42,7 @@ const PRESET_PATHS = [
 ];
 
 export default function AdminNotificationsPage() {
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [pathPreset, setPathPreset] = useState('/');
@@ -94,15 +96,12 @@ export default function AdminNotificationsPage() {
       return;
     }
 
-    const confirmText =
-      audience === 'all'
-        ? `Broadcast this push notification to ALL active users?\n\nTitle: ${cleanTitle}\nMessage: ${cleanMessage}`
-        : `Send push notification to user "${targetUser.trim()}"?\n\nTitle: ${cleanTitle}`;
+    setConfirmOpen(true);
+  };
 
-    if (!window.confirm(confirmText)) {
-      return;
-    }
-
+  const executeSend = async () => {
+    const cleanTitle = title.trim();
+    const cleanMessage = message.trim();
     setLoading(true);
     try {
       const res = await api.post('/admin/notifications/send', {
@@ -129,6 +128,7 @@ export default function AdminNotificationsPage() {
       setResultMsg({ type: 'error', text: getErrorMessage(err) });
     } finally {
       setLoading(false);
+      setConfirmOpen(false);
     }
   };
 
@@ -177,7 +177,7 @@ export default function AdminNotificationsPage() {
           <div className="lg:col-span-2 glass-card rounded-2xl p-6 border border-white/10 bg-white/5 space-y-5">
             <h2 className="text-lg font-semibold text-white">Compose Notification</h2>
 
-            <form onSubmit={handleSend} className="space-y-4">
+            <form onSubmit={handleSend} noValidate className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                   Target Audience
@@ -379,6 +379,22 @@ export default function AdminNotificationsPage() {
           )}
         </div>
       </motion.div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title={audience === 'all' ? 'Broadcast Push Notification?' : 'Send Push Notification?'}
+        description={
+          audience === 'all'
+            ? 'This notification will be sent immediately to ALL active users.'
+            : `This notification will be sent to user "${targetUser.trim()}".`
+        }
+        bullets={[`Title: ${title.trim()}`, `Message: ${message.trim()}`]}
+        confirmLabel={audience === 'all' ? 'Broadcast Now' : 'Send Notification'}
+        variant="warning"
+        loading={loading}
+        onConfirm={executeSend}
+        onClose={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

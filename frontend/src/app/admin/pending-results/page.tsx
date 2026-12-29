@@ -10,6 +10,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { resultApi, formatCurrency, formatDate, type ResultSubmission } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
+import ConfirmModal from '@/components/ConfirmModal';
 
 function findTeamForWinner(tournament: any, teamsList: any[] | undefined, val: string | null | undefined) {
   if (!val || !val.trim() || !tournament) return null;
@@ -69,6 +70,12 @@ function findSoloForWinner(tournament: any, val: string | null | undefined) {
 }
 
 export default function AdminPendingResultsPage() {
+  const [approveModal, setApproveModal] = useState<{
+    sub: ResultSubmission;
+    title: string;
+    description: string;
+    bullets: string[];
+  } | null>(null);
   const router = useRouter();
   const { user, loading, isAdmin, isSuperAdmin } = useAuth();
   const [results, setResults] = useState<ResultSubmission[]>([]);
@@ -101,7 +108,7 @@ export default function AdminPendingResultsPage() {
     if (isAdmin || isSuperAdmin) loadData();
   }, [isAdmin, isSuperAdmin]);
 
-  const handleApprove = async (sub: ResultSubmission) => {
+  const handleApprove = (sub: ResultSubmission) => {
     const t = sub.tournament;
     const isPerKill = t?.tournamentFormat === 'PER_KILL';
 
@@ -119,7 +126,14 @@ export default function AdminPendingResultsPage() {
         totalPrize += amt;
         return `${p.ign || p.username || p.freeFireId}: ${kills} kill(s)${isBooyah ? ' + Booyah' : ''} → ${formatCurrency(amt)}`;
       });
-      if (!confirm(`Approve & distribute Per-Kill prizes for "${t?.title}"?\n\nRate: ₹${perKillRate}/kill · Total Kills: ${totalKills}\nTotal Player Payout: ${formatCurrency(totalPrize)}\n\n${lines.slice(0, 8).join('\n')}${lines.length > 8 ? `\n...and ${lines.length - 8} more` : ''}\n\nThis will atomically credit each player's wallet.`)) return;
+      const previewBullets = lines.slice(0, 8);
+      if (lines.length > 8) previewBullets.push(`...and ${lines.length - 8} more player(s)`);
+      setApproveModal({
+        sub,
+        title: 'Approve & Distribute Per-Kill Prizes',
+        description: `${t?.title || 'Tournament'} • Rate: ₹${perKillRate}/kill • Total Kills: ${totalKills} • Total Payout: ${formatCurrency(totalPrize)}. This will atomically credit each player's wallet.`,
+        bullets: previewBullets,
+      });
     } else {
       const isTeam = t?.format === 'DUO' || t?.format === 'SQUAD';
       const lines = [
@@ -127,20 +141,33 @@ export default function AdminPendingResultsPage() {
         Number(t?.prizeSecond) > 0 && `${isTeam ? '2nd Winning Team' : '2nd Place'} (${sub.secondUid || '—'}): ${formatCurrency(Number(t!.prizeSecond))}${isTeam && sub.secondUid ? ' (Full prize credited to Captain)' : ''}`,
         Number(t?.prizeThird) > 0 && `${isTeam ? '3rd Winning Team' : '3rd Place'} (${sub.thirdUid || '—'}): ${formatCurrency(Number(t!.prizeThird))}${isTeam && sub.thirdUid ? ' (Full prize credited to Captain)' : ''}`,
         Number(t?.hostCommission) > 0 && `Host commission: ${formatCurrency(Number(t!.hostCommission))}`,
-      ].filter(Boolean);
-      if (!confirm(`Approve & distribute prizes?\n\n${lines.join('\n')}\n\n${isTeam ? "Winning team prizes will be credited in full directly to the team captain's wallet." : "Winners' and host wallets will be credited instantly."}`)) return;
+      ].filter(Boolean) as string[];
+      setApproveModal({
+        sub,
+        title: 'Approve & Distribute Prizes',
+        description: isTeam
+          ? "Winning team prizes will be credited in full directly to the team captain's wallet."
+          : "Winners' and host wallets will be credited instantly.",
+        bullets: lines,
+      });
     }
+  };
 
+  const confirmApprove = async () => {
+    if (!approveModal) return;
+    const sub = approveModal.sub;
     setBusy(sub.id);
     setError('');
     setMsg('');
     try {
       const res = await resultApi.review(sub.id, 'APPROVE');
       setMsg(res.message || 'Approved & distributed!');
+      setApproveModal(null);
       setSelected(null);
       await loadData();
     } catch (err) {
       setError(getErrorMessage(err));
+      setApproveModal(null);
     } finally {
       setBusy(null);
     }
@@ -672,6 +699,18 @@ export default function AdminPendingResultsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(approveModal)}
+        title={approveModal?.title || 'Approve Results'}
+        description={approveModal?.description}
+        bullets={approveModal?.bullets}
+        confirmLabel="Approve & Distribute"
+        variant="success"
+        loading={Boolean(approveModal && busy === approveModal.sub.id)}
+        onConfirm={confirmApprove}
+        onClose={() => setApproveModal(null)}
+      />
     </div>
   );
 }

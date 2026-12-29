@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { api, getErrorMessage } from '@/lib/api';
 import { giftCardApi, uploadApi, formatCurrency, formatDate, type GiftCard, type GiftCardRedemption } from '@/lib/services';
 import { sanitizeMediaUrl } from '@/utils/sanitizeUrl';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface StoreCode {
   id: string;
@@ -26,6 +27,7 @@ interface StoreCode {
 }
 
 function AdminStoreContent() {
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTabParam = searchParams.get('tab');
@@ -229,16 +231,20 @@ function AdminStoreContent() {
     }
   };
 
-  const handleRejectRedemption = async (redemptionId: string) => {
-    if (!confirm('Reject this request? The user will be automatically refunded in coins and stock restored.')) {
-      return;
-    }
+  const handleRejectRedemption = (redemptionId: string) => {
+    setRejectTargetId(redemptionId);
+  };
+
+  const confirmRejectRedemption = async () => {
+    if (!rejectTargetId) return;
+    const redemptionId = rejectTargetId;
     setProcessingRedemption(redemptionId);
     setErr('');
     setMsg('');
     try {
       await giftCardApi.updateRedemption(redemptionId, 'REJECTED');
       setMsg('Redemption rejected — wallet refunded and stock restored.');
+      setRejectTargetId(null);
       await loadData();
     } catch (err: any) {
       setErr(getErrorMessage(err));
@@ -962,6 +968,21 @@ function AdminStoreContent() {
           </div>
         )}
       </motion.div>
+
+      <ConfirmModal
+        open={Boolean(rejectTargetId)}
+        title="Reject Redemption Request?"
+        description="The user's order will be cancelled and reversed automatically."
+        bullets={[
+          'Wallet coins will be refunded to the user immediately.',
+          'Gift card stock will be restored.',
+        ]}
+        confirmLabel="Reject & Refund"
+        variant="danger"
+        loading={Boolean(rejectTargetId && processingRedemption === rejectTargetId)}
+        onConfirm={confirmRejectRedemption}
+        onClose={() => setRejectTargetId(null)}
+      />
     </div>
   );
 }

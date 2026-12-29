@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { hostApi, tournamentApi, winnerProofApi, uploadApi, formatDate, formatCurrency, getStatusColor } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 import { calculateCommission, type CommissionBreakdown } from '@/lib/commission';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface TeamMember {
   id: string;
@@ -88,6 +89,7 @@ interface Tournament {
 const round2 = (val: any) => Math.round(Number(val) || 0);
 
 export default function HostDashboardPage() {
+  const [confirmAction, setConfirmAction] = useState<{ type: 'delete' | 'end'; tournament: Tournament } | null>(null);
   const router = useRouter();
   const { user, loading: authLoading, isHost, isAdmin } = useAuth();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -247,47 +249,45 @@ export default function HostDashboardPage() {
     }
   };
 
-  const handleDeleteTournament = async (t: Tournament) => {
-    const isConfirmed = confirm(
-      `Are you sure you want to permanently delete "${t.title}"?\n\n` +
-      `• Any held player entry fees will be automatically refunded to their wallets.\n` +
-      `• This tournament will be permanently removed from the database.\n\n` +
-      `This action cannot be undone.`
-    );
-    if (!isConfirmed) return;
-
-    setDeletingId(t.id);
-    setError(null);
-    try {
-      await hostApi.deleteTournament(t.id);
-      setTournaments((prev) => prev.filter((item) => item.id !== t.id));
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setDeletingId(null);
-    }
+  const handleDeleteTournament = (t: Tournament) => {
+    setConfirmAction({ type: 'delete', tournament: t });
   };
 
-  const handleEndTournament = async (t: Tournament) => {
-    const isConfirmed = confirm(
-      `Are you sure you want to end active tournament "${t.title}"?\n\n` +
-      `• The match will be marked as COMPLETED.\n` +
-      `• The room will close and you can submit winner proof for prize distribution.\n\n` +
-      `Do you want to proceed?`
-    );
-    if (!isConfirmed) return;
+  const handleEndTournament = (t: Tournament) => {
+    setConfirmAction({ type: 'end', tournament: t });
+  };
 
-    setEndingId(t.id);
-    setError(null);
-    try {
-      await tournamentApi.complete(t.id);
-      const res = await hostApi.getMyTournaments();
-      setTournaments(res.data || []);
-      setCompleteMsg(`Tournament "${t.title}" ended and marked as COMPLETED.`);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setEndingId(null);
+  const executeConfirmedHostAction = async () => {
+    if (!confirmAction) return;
+    const { type, tournament: t } = confirmAction;
+    if (type === 'delete') {
+      setDeletingId(t.id);
+      setError(null);
+      try {
+        await hostApi.deleteTournament(t.id);
+        setTournaments((prev) => prev.filter((item) => item.id !== t.id));
+        setConfirmAction(null);
+      } catch (err) {
+        setError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setDeletingId(null);
+      }
+    } else {
+      setEndingId(t.id);
+      setError(null);
+      try {
+        await tournamentApi.complete(t.id);
+        const res = await hostApi.getMyTournaments();
+        setTournaments(res.data || []);
+        setCompleteMsg(`Tournament "${t.title}" ended and marked as COMPLETED.`);
+        setConfirmAction(null);
+      } catch (err) {
+        setError(getErrorMessage(err));
+        setConfirmAction(null);
+      } finally {
+        setEndingId(null);
+      }
     }
   };
 
@@ -1432,7 +1432,7 @@ export default function HostDashboardPage() {
               )}
 
               {/* Form */}
-              <form onSubmit={handleSaveRoomDetails} className="space-y-3.5">
+              <form onSubmit={handleSaveRoomDetails} noValidate className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1">
                     Free Fire Room ID <span className="text-fire-400">*</span>
@@ -1482,6 +1482,47 @@ export default function HostDashboardPage() {
           </div>
         )}
       </motion.div>
+
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.type === 'delete'
+            ? 'Delete Tournament Permanently?'
+            : 'End Active Tournament?'
+        }
+        description={
+          confirmAction
+            ? confirmAction.type === 'delete'
+              ? `Are you sure you want to permanently delete "${confirmAction.tournament.title}"?`
+              : `Are you sure you want to end "${confirmAction.tournament.title}"?`
+            : ''
+        }
+        bullets={
+          confirmAction?.type === 'delete'
+            ? [
+                'Any held player entry fees will be automatically refunded to their wallets.',
+                'This tournament will be permanently removed from the database.',
+                'This action cannot be undone.',
+              ]
+            : [
+                'The match will be marked as COMPLETED.',
+                'The room will close and you can submit winner proof for prize distribution.',
+              ]
+        }
+        confirmLabel={
+          confirmAction?.type === 'delete' ? 'Delete Tournament' : 'End Tournament'
+        }
+        variant={confirmAction?.type === 'delete' ? 'danger' : 'warning'}
+        loading={
+          Boolean(
+            confirmAction &&
+              (deletingId === confirmAction.tournament.id ||
+                endingId === confirmAction.tournament.id)
+          )
+        }
+        onConfirm={executeConfirmedHostAction}
+        onClose={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

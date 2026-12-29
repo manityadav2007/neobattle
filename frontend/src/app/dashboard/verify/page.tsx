@@ -211,7 +211,7 @@ export default function VerifyPage() {
 
         {/* Not linked — show link form */}
         {!isLinked && (
-          <form onSubmit={handleLink} className="glass-card rounded-2xl p-8 space-y-5">
+          <form onSubmit={handleLink} noValidate className="glass-card rounded-2xl p-8 space-y-5">
             {error && (
               <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
                 <AlertCircle className="w-4 h-4 shrink-0" /> {error}

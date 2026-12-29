@@ -15,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -41,10 +42,27 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
+
+    const nextErrors: { email?: string; password?: string } = {};
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail) {
+      nextErrors.email = 'Please enter your email address.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
+    if (!password) {
+      nextErrors.password = 'Please enter your password.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await authApi.login({ email: email.trim().toLowerCase(), password });
+      await authApi.login({ email: trimmedEmail, password });
       const params =
         typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const dest = params?.get('from') === 'admin' ? '/admin' : '/dashboard';
@@ -69,9 +87,9 @@ export default function LoginPage() {
           <p className="text-zinc-400 mt-1.5 text-sm">Sign in to your NEOBATTLE account</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="glass-card rounded-2xl p-6 sm:p-8 space-y-5">
           {error && (
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
             </div>
@@ -85,12 +103,22 @@ export default function LoginPage() {
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field w-full pl-10 pr-4 py-3 rounded-lg text-white"
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                }}
+                className={`input-field w-full pl-10 pr-4 py-3 rounded-lg text-white ${
+                  fieldErrors.email ? 'border border-red-500/60 focus:border-red-400' : ''
+                }`}
                 placeholder="you@example.com"
-                required
               />
             </div>
+            {fieldErrors.email && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-red-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.email}</span>
+              </p>
+            )}
           </div>
 
           <div>
@@ -101,10 +129,14 @@ export default function LoginPage() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field w-full pl-10 pr-11 py-3 rounded-lg text-white"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }}
+                className={`input-field w-full pl-10 pr-11 py-3 rounded-lg text-white ${
+                  fieldErrors.password ? 'border border-red-500/60 focus:border-red-400' : ''
+                }`}
                 placeholder="••••••••"
-                required
               />
               <button
                 type="button"
@@ -115,6 +147,12 @@ export default function LoginPage() {
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            {fieldErrors.password && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-red-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.password}</span>
+              </p>
+            )}
             <div className="mt-2 flex justify-end">
               <Link
                 href={

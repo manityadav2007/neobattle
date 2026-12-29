@@ -12,6 +12,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatCurrency, giftCardApi, type GiftCard, type GiftCardRedemption } from '@/lib/services';
 import { getErrorMessage } from '@/lib/api';
 import { fetchDeduped, getCachedData, getMemoryCache, setCachedData } from '@/lib/swrCache';
+import ConfirmModal from '@/components/ConfirmModal';
 
 export default function ShopPage() {
   const { user, loading, refreshUser } = useAuth();
@@ -23,6 +24,7 @@ export default function ShopPage() {
   );
   const [loadingData, setLoadingData] = useState(() => !getMemoryCache<GiftCard[]>('giftcards:list'));
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [confirmCard, setConfirmCard] = useState<GiftCard | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -68,18 +70,25 @@ export default function ShopPage() {
     loadData();
   }, [loadData]);
 
-  const handleBuy = async (card: GiftCard) => {
-    if (!confirm(`Redeem ${formatCurrency(card.priceInCoins)} from your wallet for a ${card.name} worth ₹${card.value}? The code will be delivered after admin approval.`)) return;
+  const handleBuy = (card: GiftCard) => {
+    setConfirmCard(card);
+  };
+
+  const confirmBuy = async () => {
+    if (!confirmCard) return;
+    const card = confirmCard;
     setBuyingId(card.id);
     setErr('');
     setMsg('');
     try {
       const res = await giftCardApi.redeem(card.id);
       setMsg(res.message || 'Request submitted — awaiting admin approval.');
+      setConfirmCard(null);
       await loadData();
       refreshUser();
     } catch (e) {
       setErr(getErrorMessage(e));
+      setConfirmCard(null);
     } finally {
       setBuyingId(null);
     }
@@ -269,6 +278,29 @@ export default function ShopPage() {
           </>
         )}
       </motion.div>
+
+      <ConfirmModal
+        open={Boolean(confirmCard)}
+        title="Confirm Gift Card Redemption"
+        description={
+          confirmCard
+            ? `Redeem ${confirmCard.name} worth ₹${confirmCard.value} using your wallet balance?`
+            : ''
+        }
+        bullets={
+          confirmCard
+            ? [
+                `Wallet deduction: ${formatCurrency(confirmCard.priceInCoins)}`,
+                'Your code will be delivered after admin verification (usually within 24 hours).',
+              ]
+            : undefined
+        }
+        confirmLabel="Confirm Redeem"
+        variant="warning"
+        loading={Boolean(confirmCard && buyingId === confirmCard.id)}
+        onConfirm={confirmBuy}
+        onClose={() => setConfirmCard(null)}
+      />
     </div>
   );
 }
