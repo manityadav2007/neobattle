@@ -59,7 +59,7 @@ const quickSteps = [
     step: '01',
     icon: Download,
     title: 'Download the APK',
-    desc: 'Tap Download Android APK and allow "Install unknown apps" when prompted. Lightweight 7.5 MB install.',
+    desc: 'Tap Download Android APK and allow "Install unknown apps" when prompted. Lightweight 5.9 MB install.',
   },
   {
     step: '02',
@@ -229,10 +229,10 @@ export default function HomePage() {
               >
                 <span className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  Android APK • v1.0
+                  Android APK • v1.1.0
                 </span>
                 <span className="inline-flex items-center rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-300">
-                  Size: ~7.5 MB
+                  Size: ~5.9 MB
                 </span>
                 <span className="inline-flex items-center rounded-lg border border-white/10 bg-zinc-900/80 px-3.5 py-1.5 text-xs font-medium text-zinc-300">
                   Android 8.0+
@@ -263,7 +263,7 @@ export default function HomePage() {
                         Download Android APK
                       </span>
                       <span className="mt-0.5 text-[11px] font-semibold text-black/70 whitespace-nowrap">
-                        v1.0 • Safe APK Download
+                        v1.1.0 • Safe APK Download
                       </span>
                     </span>
                   </a>
@@ -448,7 +448,7 @@ export default function HomePage() {
                 className="relative w-full md:w-auto min-h-[54px] flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-sm sm:text-base font-bold text-black bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
               >
                 <AndroidIcon className="w-5 h-5 text-black shrink-0" />
-                <span>Download APK (~7.5 MB)</span>
+                <span>Download APK (~5.9 MB)</span>
               </a>
             </div>
           </motion.div>

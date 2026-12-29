@@ -71,7 +71,7 @@ test('APK file verification - real signed APK is present in repository', () => {
   const stat = fs.statSync(apkPath);
   // APK should be ~4.28 MB (well above 1 MB)
   assert.ok(stat.size > 1024 * 1024, `APK size (${stat.size} bytes) must be > 1 MB`);
-  assert.ok(stat.size === 4284149 || stat.size === 7844655, `APK size (${stat.size} bytes) must match release build`);
+  assert.ok(stat.size === 4284149 || stat.size === 7844655 || stat.size === 6184931, `APK size (${stat.size} bytes) must match release build`);
 
   // Verify ZIP/APK magic bytes: PK\x03\x04
   const fd = fs.openSync(apkPath, 'r');
