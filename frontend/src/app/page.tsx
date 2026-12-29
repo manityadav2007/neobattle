@@ -147,13 +147,13 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* 2. HERO SECTION: Side-by-side desktop (copy + CTA left, interactive phone showcase right) */}
-      <section className="relative z-10 pt-10 pb-14 md:pt-16 md:pb-20 lg:pt-20 lg:pb-24 overflow-hidden">
+      {/* 2. HERO SECTION: Side-by-side desktop (copy + CTA left, interactive 3D phone stack right) */}
+      <section className="relative z-10 pt-14 pb-20 md:pt-20 md:pb-24 lg:pt-24 lg:pb-28 overflow-hidden">
         {/* Ambient background glow */}
-        <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] bg-gradient-to-tr from-orange-500/15 via-red-500/10 to-blue-500/10 rounded-full blur-3xl opacity-65" />
+        <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[620px] bg-gradient-to-tr from-orange-500/15 via-red-500/10 to-blue-500/10 rounded-full blur-3xl opacity-65" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-12 items-center">
             {/* LEFT COLUMN: Copy, APK badge, animated CTA, trust strip */}
             <div className="lg:col-span-6 text-center lg:text-left">
               {/* Platform badge */}
