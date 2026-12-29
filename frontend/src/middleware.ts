@@ -218,19 +218,9 @@ export async function middleware(req: NextRequest) {
   }
 
   const jwtSecret = (process.env.JWT_SECRET || '').trim();
-  let payload: { sub?: string; email?: string; phone?: string; role?: string; exp?: number } | null = null;
+  const payload = jwtSecret ? await verifyJwt(token, jwtSecret) : null;
 
-  if (jwtSecret) {
-    payload = await verifyJwt(token, jwtSecret);
-  }
-
-  if (!payload) {
-    const candidate = parseJwtPayload(token);
-    if (candidate && (!candidate.exp || Date.now() < candidate.exp * 1000)) {
-      payload = candidate;
-    }
-  }
-
+  // Fail closed: reject missing JWT_SECRET or invalid/unsigned JWT tokens
   if (!payload) {
     const loginUrl = new URL(isAdminPath ? '/login?from=admin' : '/login', req.url);
     return NextResponse.redirect(loginUrl);

@@ -138,82 +138,143 @@ export async function reviewWinnerProof(req: AuthenticatedRequest, res: Response
     return;
   }
 
+  if (status !== WinnerProofStatus.APPROVED && status !== WinnerProofStatus.REJECTED) {
+    res.status(400).json({ success: false, message: 'Status must be APPROVED or REJECTED' });
+    return;
+  }
+
   if (status === WinnerProofStatus.REJECTED && !rejectionReason) {
     res.status(400).json({ success: false, message: 'Rejection reason required' });
     return;
   }
 
-  if (status === WinnerProofStatus.APPROVED && proof.tournament) {
-    const t = proof.tournament;
-    const prizeAmount = Math.round(Number(t.prizePool));
-    const hostAmount = Math.round(Number(t.hostCommission));
-    const totalCollection = Math.round(Number(t.entryFee) * t.maxParticipants);
-    const adminAmount = totalCollection > 0
+  let updated;
+  const isApproved = status === WinnerProofStatus.APPROVED;
+  const t = proof.tournament;
+  const prizeAmount = t ? Math.round(Number(t.prizePool)) : 0;
+  const hostAmount = t ? Math.round(Number(t.hostCommission)) : 0;
+  const totalCollection = t ? Math.round(Number(t.entryFee) * t.maxParticipants) : 0;
+  const adminAmount = t
+    ? totalCollection > 0
       ? Math.max(0, totalCollection - hostAmount - prizeAmount)
-      : Math.round(Number(t.platformCommission));
+      : Math.round(Number(t.platformCommission))
+    : 0;
 
-    const winnerWallet = await prisma.wallet.findUnique({ where: { userId: proof.userId } });
-    const hostWallet = await prisma.wallet.findUnique({ where: { userId: t.creatorId } });
-    const adminUser = await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' }, orderBy: { createdAt: 'asc' } });
-    const adminWallet = adminUser ? await prisma.wallet.findUnique({ where: { userId: adminUser.id } }) : null;
+  let winnerWallet: { id: string } | null = null;
+  let hostWallet: { id: string } | null = null;
+  let adminUser: { id: string } | null = null;
+  let adminWallet: { id: string } | null = null;
+
+  if (isApproved && t) {
+    winnerWallet = await prisma.wallet.findUnique({ where: { userId: proof.userId } });
+    hostWallet = await prisma.wallet.findUnique({ where: { userId: t.creatorId } });
+    adminUser = await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' }, orderBy: { createdAt: 'asc' } });
+    adminWallet = adminUser ? await prisma.wallet.findUnique({ where: { userId: adminUser.id } }) : null;
 
     if (!winnerWallet) {
       res.status(404).json({ success: false, message: 'Winner wallet not found' });
       return;
     }
+  }
 
-    const winPoints = t.gameMode === 'CLASH_SQUAD' ? 2 : 4;
-
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.tournamentEntry.updateMany({
-        where: { tournamentId: t.id, userId: proof.userId },
-        data: { placement: 1, points: { increment: winPoints } },
+  try {
+    updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // 1. Atomically claim the pending proof first so concurrent requests cannot double-pay
+      const proofClaim = await tx.winnerProof.updateMany({
+        where: { id: proofId, status: WinnerProofStatus.PENDING },
+        data: {
+          status: status as WinnerProofStatus,
+          reviewedBy: req.user!.id,
+          reviewedAt: new Date(),
+          rejectionReason: isApproved ? null : rejectionReason,
+        },
       });
+      if (proofClaim.count === 0) {
+        throw new Error('ALREADY_REVIEWED');
+      }
 
-      if (prizeAmount > 0) {
-        await tx.wallet.update({
-          where: { id: winnerWallet.id },
-          data: { balance: { increment: prizeAmount } },
+      if (isApproved && t) {
+        // 2. Atomically transition tournament to PAID before crediting any wallet
+        const tournamentClaim = await tx.tournament.updateMany({
+          where: { id: proof.tournamentId, status: { not: TournamentStatus.PAID } },
+          data: { status: TournamentStatus.PAID },
         });
-        await tx.transaction.create({
-          data: {
-            walletId: winnerWallet.id, userId: proof.userId,
-            type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
-            amount: new Decimal(prizeAmount),
-            description: `Prize from ${t.title}`, reference: `PRIZE-${proofId.slice(0, 8)}`,
-          },
+        if (tournamentClaim.count === 0) {
+          throw new Error('ALREADY_PAID');
+        }
+
+        const winPoints = t.gameMode === 'CLASH_SQUAD' ? 2 : 4;
+
+        await tx.tournamentEntry.updateMany({
+          where: { tournamentId: t.id, userId: proof.userId },
+          data: { placement: 1, points: { increment: winPoints } },
+        });
+
+        if (prizeAmount > 0 && winnerWallet) {
+          await tx.wallet.update({
+            where: { id: winnerWallet.id },
+            data: { balance: { increment: prizeAmount } },
+          });
+          await tx.transaction.create({
+            data: {
+              walletId: winnerWallet.id, userId: proof.userId,
+              type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
+              amount: new Decimal(prizeAmount),
+              description: `Prize from ${t.title}`, reference: `PRIZE-${proofId.slice(0, 8)}`,
+            },
+          });
+        }
+        if (hostAmount > 0 && hostWallet) {
+          await tx.wallet.update({
+            where: { id: hostWallet.id },
+            data: { balance: { increment: hostAmount } },
+          });
+          await tx.transaction.create({
+            data: {
+              walletId: hostWallet.id, userId: t.creatorId,
+              type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
+              amount: new Decimal(hostAmount),
+              description: `Host commission from ${t.title}`, reference: `HOST-COMM-${proofId.slice(0, 8)}`,
+            },
+          });
+        }
+        if (adminAmount > 0 && adminWallet && adminUser) {
+          await tx.wallet.update({
+            where: { id: adminWallet.id },
+            data: { balance: { increment: adminAmount } },
+          });
+          await tx.transaction.create({
+            data: {
+              walletId: adminWallet.id, userId: adminUser.id,
+              type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
+              amount: new Decimal(adminAmount),
+              description: `Platform commission from ${t.title}`, reference: `PLAT-COMM-${proofId.slice(0, 8)}`,
+            },
+          });
+        }
+      } else {
+        await tx.tournament.update({
+          where: { id: proof.tournamentId },
+          data: { status: TournamentStatus.COMPLETED },
         });
       }
-      if (hostAmount > 0 && hostWallet) {
-        await tx.wallet.update({
-          where: { id: hostWallet.id },
-          data: { balance: { increment: hostAmount } },
-        });
-        await tx.transaction.create({
-          data: {
-            walletId: hostWallet.id, userId: t.creatorId,
-            type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
-            amount: new Decimal(hostAmount),
-            description: `Host commission from ${t.title}`, reference: `HOST-COMM-${proofId.slice(0, 8)}`,
-          },
-        });
-      }
-      if (adminAmount > 0 && adminWallet && adminUser) {
-        await tx.wallet.update({
-          where: { id: adminWallet.id },
-          data: { balance: { increment: adminAmount } },
-        });
-        await tx.transaction.create({
-          data: {
-            walletId: adminWallet.id, userId: adminUser.id,
-            type: TransactionType.PRIZE, status: TransactionStatus.COMPLETED,
-            amount: new Decimal(adminAmount),
-            description: `Platform commission from ${t.title}`, reference: `PLAT-COMM-${proofId.slice(0, 8)}`,
-          },
-        });
-      }
+
+      return tx.winnerProof.findUnique({ where: { id: proofId } });
     });
+  } catch (err: any) {
+    if (err?.message === 'ALREADY_REVIEWED' || err?.message === 'ALREADY_PAID') {
+      res.status(409).json({
+        success: false,
+        message: err.message === 'ALREADY_PAID'
+          ? 'Tournament prizes have already been distributed'
+          : 'Already reviewed',
+      });
+      return;
+    }
+    throw err;
+  }
 
+  if (isApproved && t) {
     if (prizeAmount > 0) {
       notificationService.notifyWinnerPayout(proof.userId, t.title, prizeAmount, '1st Place').catch((err) => {
         console.error(`[Notification] Failed to notify winner ${proof.userId}:`, err);
@@ -224,25 +285,7 @@ export async function reviewWinnerProof(req: AuthenticatedRequest, res: Response
         console.error(`[Notification] Failed to notify host ${t.creatorId}:`, err);
       });
     }
-  }
-
-  const updated = await prisma.winnerProof.update({
-    where: { id: proofId },
-    data: {
-      status: status as WinnerProofStatus,
-      reviewedBy: req.user!.id,
-      reviewedAt: new Date(),
-      rejectionReason: status === WinnerProofStatus.REJECTED ? rejectionReason : null,
-    },
-  });
-
-  await prisma.tournament.update({
-    where: { id: proof.tournamentId },
-    data: { status: status === WinnerProofStatus.APPROVED ? TournamentStatus.PAID : TournamentStatus.COMPLETED },
-  });
-
-  if (status === WinnerProofStatus.APPROVED) {
-    notificationService.notifyResultApproved(proof.tournamentId, proof.tournament.title).catch((err) => {
+    notificationService.notifyResultApproved(proof.tournamentId, t.title).catch((err) => {
       console.error('[Notification] Failed to send result notification:', err);
     });
   }
