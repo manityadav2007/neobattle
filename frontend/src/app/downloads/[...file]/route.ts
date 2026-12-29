@@ -6,20 +6,45 @@ export const dynamic = 'force-dynamic';
 
 function getFilePath(fileParams: string[]): string | null {
   const fileName = fileParams.join('/');
-  // Prevent path traversal
-  const safeFileName = path.normalize(fileName).replace(/^(\.\.[\/\\])+/, '');
-  const filePath = path.join(process.cwd(), 'public', 'downloads', safeFileName);
+  const root = path.resolve(process.cwd(), 'public', 'downloads');
+  const resolved = path.resolve(root, fileName);
 
-  if (!fs.existsSync(filePath)) {
+  // Strict canonical path containment check
+  if (!resolved.startsWith(root + path.sep)) {
     return null;
   }
 
-  const stat = fs.statSync(filePath);
+  if (!fs.existsSync(resolved)) {
+    return null;
+  }
+
+  const stat = fs.statSync(resolved);
   if (stat.isDirectory()) {
     return null;
   }
 
-  return filePath;
+  return resolved;
+}
+
+function createWebStreamFromFile(filePath: string): ReadableStream<Uint8Array> {
+  const nodeStream = fs.createReadStream(filePath);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      nodeStream.on('data', (chunk) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        controller.enqueue(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+      });
+      nodeStream.on('end', () => {
+        controller.close();
+      });
+      nodeStream.on('error', (err) => {
+        controller.error(err);
+      });
+    },
+    cancel() {
+      nodeStream.destroy();
+    },
+  });
 }
 
 export async function GET(
@@ -40,7 +65,6 @@ export async function GET(
   }
 
   const stat = fs.statSync(filePath);
-  const fileBuffer = fs.readFileSync(filePath);
   const fileName = path.basename(filePath);
   const isApk = fileName.toLowerCase().endsWith('.apk');
 
@@ -53,7 +77,7 @@ export async function GET(
     headers['Content-Disposition'] = `attachment; filename="${fileName}"`;
   }
 
-  return new NextResponse(fileBuffer, {
+  return new NextResponse(createWebStreamFromFile(filePath), {
     status: 200,
     headers,
   });

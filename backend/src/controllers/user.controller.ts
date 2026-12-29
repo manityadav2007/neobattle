@@ -255,17 +255,22 @@ export async function getLeaderboard(_req: AuthenticatedRequest, res: Response):
 
 export async function getUserStats(req: AuthenticatedRequest, res: Response): Promise<void> {
   const userId = req.params.id || req.user!.id;
+  const isOwnerOrAdmin =
+    userId === req.user!.id ||
+    req.user!.role === 'ADMIN' ||
+    req.user!.role === 'SUPER_ADMIN';
 
   const [entryCount, winCount, prizeTransactions] = await Promise.all([
     prisma.tournamentEntry.count({ where: { userId, placement: { not: null } } }),
     prisma.tournamentEntry.count({ where: { userId, placement: 1 } }),
-    prisma.transaction.findMany({
-      where: { userId, type: 'PRIZE', status: 'COMPLETED' },
-      select: { amount: true },
-    }),
+    isOwnerOrAdmin
+      ? prisma.transaction.findMany({
+          where: { userId, type: 'PRIZE', status: 'COMPLETED' },
+          select: { amount: true },
+        })
+      : Promise.resolve([]),
   ]);
 
-  const totalPrizeMoney = prizeTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
   const winRate = entryCount > 0 ? Math.round((winCount / entryCount) * 100) : 0;
 
   let league = 'Bronze';
@@ -278,7 +283,9 @@ export async function getUserStats(req: AuthenticatedRequest, res: Response): Pr
     data: {
       totalTournamentsPlayed: entryCount,
       totalWins: winCount,
-      totalPrizeMoney,
+      ...(isOwnerOrAdmin && {
+        totalPrizeMoney: prizeTransactions.reduce((sum, t) => sum + Number(t.amount), 0),
+      }),
       winRate,
       league,
     },

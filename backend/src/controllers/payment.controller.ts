@@ -464,9 +464,22 @@ export async function creditUnmatchedPayment(req: AuthenticatedRequest, res: Res
     });
   } catch (err: any) {
     console.error('[Admin] creditUnmatchedPayment error:', err);
-    res.status(400).json({
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    const safeMessages = new Set([
+      'Unmatched payment record not found',
+      'This payment has already been resolved',
+      'Target user not found',
+    ]);
+    if (safeMessages.has(msg)) {
+      res.status(msg.includes('already') ? 409 : msg.includes('not found') ? 404 : 400).json({
+        success: false,
+        message: msg,
+      });
+      return;
+    }
+    res.status(500).json({
       success: false,
-      message: err.message || 'Failed to credit unmatched payment',
+      message: 'Failed to credit unmatched payment',
     });
   }
 }

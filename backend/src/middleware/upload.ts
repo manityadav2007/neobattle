@@ -36,9 +36,12 @@ const giftCardStorage = new CloudinaryStorage({
   } as any,
 });
 
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+
 const fileFilter = (_req: any, file: any, cb: any) => {
-  const allowed = /\.(jpg|jpeg|png|gif|webp)$/i;
-  if (allowed.test(file.originalname)) {
+  const allowedExt = /\.(jpg|jpeg|png|gif|webp)$/i;
+  const mime = typeof file.mimetype === 'string' ? file.mimetype.toLowerCase() : '';
+  if (allowedExt.test(file.originalname || '') && ALLOWED_IMAGE_MIMES.has(mime)) {
     cb(null, true);
   } else {
     cb(new Error('Only image files (jpg, jpeg, png, gif, webp) are allowed'));

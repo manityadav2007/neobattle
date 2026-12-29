@@ -76,7 +76,23 @@ export const refreshTokenSchema = z.object({
 export const updateProfileSchema = z.object({
   username: z.string().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores').optional(),
   displayName: z.string().min(1).max(50).optional(),
-  avatarUrl: z.string().url().optional(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (val) => {
+        if (val.startsWith('/') && !val.startsWith('//')) return true;
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      { message: 'avatarUrl must be an https:// URL or a safe relative path starting with /' }
+    )
+    .optional(),
   freeFireId: z.string().min(5).max(20).optional(),
   notifyTournaments: z.boolean().optional(),
   notifyResults: z.boolean().optional(),

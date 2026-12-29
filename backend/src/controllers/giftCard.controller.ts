@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { prisma } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { Decimal } from '@prisma/client/runtime/library';
+import { getWalletLimits } from '../config/walletLimits';
 
 export async function listGiftCards(_req: AuthenticatedRequest, res: Response): Promise<void> {
   const cards = await prisma.giftCard.findMany({
@@ -58,10 +59,31 @@ export async function redeemGiftCard(req: AuthenticatedRequest, res: Response): 
     return;
   }
 
-  const priceDecimal = new Decimal(Number(giftCard.priceInCoins));
+  const priceNum = Number(giftCard.priceInCoins);
+  const priceDecimal = new Decimal(priceNum);
+  const limits = getWalletLimits();
 
   try {
     const redemption = await prisma.$transaction(async (tx) => {
+      // 24-hour cumulative daily withdrawal/redemption cap inside transaction
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recentWithdrawals = await tx.transaction.findMany({
+        where: {
+          userId,
+          type: 'WITHDRAWAL',
+          status: { in: ['PENDING', 'COMPLETED'] },
+          createdAt: { gte: twentyFourHoursAgo },
+        },
+        select: { amount: true },
+      });
+      const totalWithdrawnLast24h = recentWithdrawals.reduce((sum, t) => sum + Number(t.amount), 0);
+      if (totalWithdrawnLast24h + priceNum > limits.maxDailyWithdrawalPerUser) {
+        const remaining = Math.max(0, limits.maxDailyWithdrawalPerUser - totalWithdrawnLast24h);
+        throw new Error(
+          `DAILY_LIMIT:Daily withdrawal limit of ₹${limits.maxDailyWithdrawalPerUser.toLocaleString('en-IN')} exceeded. You can withdraw up to ₹${remaining.toLocaleString('en-IN')} more today.`
+        );
+      }
+
       const deduct = await tx.wallet.updateMany({
         where: { userId, balance: { gte: priceDecimal } },
         data: { balance: { decrement: priceDecimal } },
@@ -99,7 +121,17 @@ export async function redeemGiftCard(req: AuthenticatedRequest, res: Response): 
       message: 'Purchase complete! Your redeem code will appear in My Redemptions once the admin approves your request.',
     });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message || 'Purchase failed' });
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    if (msg.startsWith('DAILY_LIMIT:')) {
+      res.status(400).json({ success: false, message: msg.slice('DAILY_LIMIT:'.length) });
+      return;
+    }
+    if (msg === 'Insufficient wallet balance' || msg === 'Wallet not found') {
+      res.status(400).json({ success: false, message: msg });
+      return;
+    }
+    console.error('[GiftCard] redeemGiftCard error:', err);
+    res.status(500).json({ success: false, message: 'Purchase failed' });
   }
 }
 

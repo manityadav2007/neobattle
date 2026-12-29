@@ -46,6 +46,11 @@ public class MainActivity extends BridgeActivity {
         boolean isDebuggable = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(isDebuggable);
 
+        // Apply dark WebView background & hide native scrollbars as early as possible (prevents white flash)
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            configureWebViewAppearance(getBridge().getWebView());
+        }
+
         // Default notification channel for high-priority push notifications
         createNotificationChannel();
 
@@ -77,6 +82,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
             }
         });
     }
@@ -105,13 +111,8 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
 
-            // 2. Black background on WebView to eliminate white flash
-            webView.setBackgroundColor(Color.BLACK);
-
-            // 3. Disable overscroll / pull-to-refresh bounce and native WebView scrollbars
-            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            webView.setVerticalScrollBarEnabled(false);
-            webView.setHorizontalScrollBarEnabled(false);
+            // 2. Dark background (#050507) on WebView to prevent white flash & hide native scrollbars/overscroll
+            configureWebViewAppearance(webView);
 
             // 4. Configure WebSettings: disable text zoom & pinch zoom, keep inputs selectable
             WebSettings settings = webView.getSettings();
@@ -210,6 +211,13 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+    }
+
+    private void configureWebViewAppearance(WebView webView) {
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setBackgroundColor(Color.parseColor("#050507"));
     }
 
     private void handleInitialLoadFailure(WebView view) {

@@ -1,6 +1,5 @@
 import rateLimit from 'express-rate-limit';
 import type { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 
 // ---------------------------------------------------------------------------
 // Helper: build a consistent rate-limit exceeded JSON response
@@ -24,45 +23,25 @@ function buildHandler(friendlyMessage: string) {
 // Rate Limit Key Generator: Key by User ID if authenticated, fallback to IP
 // ---------------------------------------------------------------------------
 export function getApiRateLimitKey(req: any): string {
-  // 1. Attached by authMiddleware / optionalAuth
+  // Only trust req.user.id when populated by verified JWT auth (authenticate / optionalAuth)
   if (req.user?.id) {
     return `user_${req.user.id}`;
   }
 
-  // 2. Decode Bearer token safely if header present
-  const authHeader = req.headers?.authorization;
-  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-    try {
-      const token = authHeader.slice(7).trim();
-      const decoded: any = jwt.decode(token);
-      const uid = decoded?.id || decoded?.sub || decoded?.userId;
-      if (uid) {
-        return `user_${uid}`;
-      }
-    } catch {
-      // Ignore token decode errors, fall back to IP
-    }
-  }
-
-  // 3. Fallback to client IP address
+  // Fallback to client IP address for unauthenticated or unverified requests
   const rawIp = req.ip || req.socket?.remoteAddress || 'unknown';
   return `ip_${rawIp}`;
 }
 
 // ---------------------------------------------------------------------------
 // API limiter — applied to /api/* routes
-// Authenticated users get 240 requests/min (never exhausted by normal navigation)
+// Verified authenticated users get 240 requests/min
 // Unauthenticated requests get 60 requests/min
 // ---------------------------------------------------------------------------
 export const apiLimiter = rateLimit({
   windowMs: 60 * 1000,           // 1-minute sliding window
   max: (req: any) => {
-    // Generous limit for authenticated users & admins navigating the platform
     if (req.user?.id) return 240;
-    const authHeader = req.headers?.authorization;
-    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      return 240;
-    }
     return 60;
   },
   keyGenerator: getApiRateLimitKey,

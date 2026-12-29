@@ -543,7 +543,12 @@ export async function adjustWalletByUid(req: AuthenticatedRequest, res: Response
     });
   } catch (err: any) {
     console.error('[Admin] adjustWalletByUid error:', err);
-    res.status(400).json({ success: false, message: err.message || 'Adjustment failed' });
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    if (msg === 'Wallet not found' || msg.startsWith('Insufficient balance.')) {
+      res.status(msg === 'Wallet not found' ? 404 : 400).json({ success: false, message: msg });
+      return;
+    }
+    res.status(500).json({ success: false, message: 'Adjustment failed' });
   }
 }
 
@@ -631,7 +636,12 @@ export async function adjustWallet(req: AuthenticatedRequest, res: Response): Pr
     });
   } catch (err: any) {
     console.error('[Admin] adjustWallet error:', err);
-    res.status(400).json({ success: false, message: err.message || 'Adjustment failed' });
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    if (msg === 'Wallet not found' || msg.startsWith('Insufficient balance.')) {
+      res.status(msg === 'Wallet not found' ? 404 : 400).json({ success: false, message: msg });
+      return;
+    }
+    res.status(500).json({ success: false, message: 'Adjustment failed' });
   }
 }
 
@@ -900,7 +910,12 @@ export async function distributeTournamentPrizes(req: AuthenticatedRequest, res:
     });
   } catch (err: any) {
     console.error('[Admin] distributeTournamentPrizes error:', err);
-    res.status(400).json({ success: false, message: err.message || 'Distribution failed — no changes were saved' });
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    if (msg === 'Tournament prizes have already been distributed' || msg.startsWith('Wallet missing for ')) {
+      res.status(msg.includes('already') ? 409 : 400).json({ success: false, message: msg });
+      return;
+    }
+    res.status(500).json({ success: false, message: 'Distribution failed — no changes were saved' });
   }
 }
 
