@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import LogoAsset from '@/components/LogoAsset';
 
 export const APP_SPLASH_BG = '/app-splash-bg.webp';
 export const FALLBACK_LOGO = '/logo/image_21332e.jpg';
@@ -283,13 +284,7 @@ export default function SplashScreen() {
         /* Black-themed retry screen with Try again button if 8s safety timeout reached */
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black px-6 text-center select-auto">
           <div className="w-[116px] h-[116px] mb-6 flex items-center justify-center">
-            <img
-              src={FALLBACK_LOGO}
-              alt="NeoBattle"
-              width={96}
-              height={96}
-              className="w-24 h-24 object-contain rounded-2xl drop-shadow-[0_0_28px_rgba(249,115,22,0.3)]"
-            />
+            <LogoAsset className="w-24 h-24 rounded-2xl drop-shadow-[0_0_28px_rgba(249,115,22,0.3)]" />
           </div>
           <h2 className="text-xl font-bold text-white mb-2 font-display tracking-wider">
             Connection Timeout

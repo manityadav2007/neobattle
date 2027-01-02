@@ -4,6 +4,7 @@ import GlobalBackButton from '@/components/GlobalBackButton';
 import AppMain from '@/components/AppMain';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import SplashScreen from '@/components/SplashScreen';
+import OfflineOverlay from '@/components/OfflineOverlay';
 import AppScrollReset from '@/components/AppScrollReset';
 import AppLoginGate from '@/components/AppLoginGate';
 import BrowserRouteGuard from '@/components/BrowserRouteGuard';
@@ -89,6 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         className={`${inter.variable} ${orbitron.variable} font-body antialiased`}
         style={{ background: '#000' }}
       >
+        <OfflineOverlay />
         <SplashScreen />
         <AuthProvider>
           <BrowserRouteGuard />

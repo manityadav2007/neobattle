@@ -1,9 +1,9 @@
 {
-  "appId": "live.neobattle.app",
+  "appId": "live.neobattle.twa",
   "appName": "NeoBattle",
   "webDir": "../frontend/out",
   "server": {
     "url": "https://neobattle.live/arena",
-    "cleartext": true
+    "cleartext": false
   }
 }

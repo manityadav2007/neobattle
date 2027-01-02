@@ -1,5 +1,6 @@
 package live.neobattle.twa;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -10,8 +11,11 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -35,6 +39,7 @@ public class MainActivity extends BridgeActivity {
 
     private int pageLoadRetryCount = 0;
     private boolean isInitialPageLoaded = false;
+    private boolean webViewConfigured = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable loadTimeoutRunnable = null;
 
@@ -114,102 +119,164 @@ public class MainActivity extends BridgeActivity {
             // 2. Dark background (#050507) on WebView to prevent white flash & hide native scrollbars/overscroll
             configureWebViewAppearance(webView);
 
-            // 4. Configure WebSettings: disable text zoom & pinch zoom, keep inputs selectable
-            WebSettings settings = webView.getSettings();
-            settings.setTextZoom(100);
-            settings.setSupportZoom(false);
-            settings.setBuiltInZoomControls(false);
-            settings.setDisplayZoomControls(false);
+            // Guard one-time WebView setup so returning from external apps doesn't re-replace WebViewClient
+            if (!webViewConfigured) {
+                webViewConfigured = true;
 
-            // 5. Edge-to-edge system bars insets handling for Android 13, 14, 15+
-            ViewCompat.setOnApplyWindowInsetsListener(webView, (v, windowInsets) -> {
-                Insets insets = windowInsets.getInsets(
-                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-                );
-                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
-                mlp.topMargin = insets.top;
-                mlp.bottomMargin = insets.bottom;
-                mlp.leftMargin = insets.left;
-                mlp.rightMargin = insets.right;
-                v.setLayoutParams(mlp);
-                return windowInsets;
-            });
+                // 3. Configure WebSettings: disable text zoom & pinch zoom, keep inputs selectable
+                WebSettings settings = webView.getSettings();
+                settings.setTextZoom(100);
+                settings.setSupportZoom(false);
+                settings.setBuiltInZoomControls(false);
+                settings.setDisplayZoomControls(false);
 
-            // 6. Custom BridgeWebViewClient to intercept external links, manage timeout & auto-retry
-            webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    Uri uri = request.getUrl();
-                    if (uri != null) {
-                        String scheme = uri.getScheme();
-                        String host = uri.getHost();
+                // 4. Edge-to-edge system bars insets handling for Android 13, 14, 15+
+                ViewCompat.setOnApplyWindowInsetsListener(webView, (v, windowInsets) -> {
+                    Insets insets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                    );
+                    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+                    mlp.topMargin = insets.top;
+                    mlp.bottomMargin = insets.bottom;
+                    mlp.leftMargin = insets.left;
+                    mlp.rightMargin = insets.right;
+                    v.setLayoutParams(mlp);
+                    return windowInsets;
+                });
 
-                        // Keep capacitor local assets and neobattle.live internal
-                        if ("capacitor".equalsIgnoreCase(scheme)) {
-                            return false;
-                        }
-                        if (host != null && (host.equals("neobattle.live") || host.endsWith(".neobattle.live"))) {
-                            return false;
-                        }
+                // 5. Custom BridgeWebViewClient to intercept external links, manage timeout, offline & HTTP 5xx errors
+                webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        Uri uri = request.getUrl();
+                        if (uri != null) {
+                            String scheme = uri.getScheme();
+                            String host = uri.getHost();
 
-                        // External link: open in system browser, never inside the WebView
-                        try {
-                            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(intent);
-                            return true;
-                        } catch (Exception e) {
-                            // Fallback
-                        }
-                    }
-                    return super.shouldOverrideUrlLoading(view, request);
-                }
-
-                @Override
-                public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                    super.onPageStarted(view, url, favicon);
-                    if (url != null && url.contains("neobattle.live") && !isInitialPageLoaded) {
-                        if (loadTimeoutRunnable != null) {
-                            mainHandler.removeCallbacks(loadTimeoutRunnable);
-                        }
-                        loadTimeoutRunnable = () -> {
-                            if (!isInitialPageLoaded && view != null) {
-                                handleInitialLoadFailure(view);
+                            // Keep capacitor local assets and neobattle.live internal
+                            if ("capacitor".equalsIgnoreCase(scheme)) {
+                                return false;
                             }
-                        };
-                        mainHandler.postDelayed(loadTimeoutRunnable, LOAD_TIMEOUT_MS);
-                    }
-                }
+                            if (host != null && (host.equals("neobattle.live") || host.endsWith(".neobattle.live"))) {
+                                return false;
+                            }
 
-                @Override
-                public void onPageFinished(WebView view, String url) {
-                    super.onPageFinished(view, url);
-                    if (url != null && url.contains("neobattle.live")) {
-                        isInitialPageLoaded = true;
-                        pageLoadRetryCount = 0;
-                        if (loadTimeoutRunnable != null) {
-                            mainHandler.removeCallbacks(loadTimeoutRunnable);
-                            loadTimeoutRunnable = null;
+                            // Handle intent:// links safely with browser_fallback_url support
+                            if ("intent".equalsIgnoreCase(scheme)) {
+                                try {
+                                    Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    if (intent.resolveActivity(getPackageManager()) != null) {
+                                        startActivity(intent);
+                                        return true;
+                                    }
+                                    String fallbackUrl = intent.getStringExtra("browser_fallback_url");
+                                    if (fallbackUrl != null && !fallbackUrl.isEmpty()) {
+                                        Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl));
+                                        fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                        startActivity(fallbackIntent);
+                                        return true;
+                                    }
+                                    Toast.makeText(MainActivity.this, "No compatible app found to open this link.", Toast.LENGTH_SHORT).show();
+                                    return true;
+                                } catch (Exception e) {
+                                    Toast.makeText(MainActivity.this, "No compatible app found to open this link.", Toast.LENGTH_SHORT).show();
+                                    return true;
+                                }
+                            }
+
+                            // External link: open in system browser/app, never inside the WebView
+                            try {
+                                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(intent);
+                                return true;
+                            } catch (ActivityNotFoundException e) {
+                                Toast.makeText(MainActivity.this, "No app found to open this link.", Toast.LENGTH_SHORT).show();
+                                return true;
+                            } catch (Exception e) {
+                                Toast.makeText(MainActivity.this, "Unable to open this link.", Toast.LENGTH_SHORT).show();
+                                return true;
+                            }
+                        }
+                        return super.shouldOverrideUrlLoading(view, request);
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                        super.onPageStarted(view, url, favicon);
+                        if (url != null && url.contains("neobattle.live") && !isInitialPageLoaded) {
+                            if (loadTimeoutRunnable != null) {
+                                mainHandler.removeCallbacks(loadTimeoutRunnable);
+                            }
+                            loadTimeoutRunnable = () -> {
+                                if (!isInitialPageLoaded && view != null) {
+                                    handleInitialLoadFailure(view);
+                                }
+                            };
+                            mainHandler.postDelayed(loadTimeoutRunnable, LOAD_TIMEOUT_MS);
                         }
                     }
-                }
 
-                @Override
-                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                    super.onReceivedError(view, request, error);
-                    // For main frame connection errors, auto-retry 1-2 times before loading offline screen
-                    if (request != null && request.isForMainFrame()) {
-                        Uri failingUri = request.getUrl();
-                        if (failingUri != null && failingUri.getHost() != null && failingUri.getHost().contains("neobattle.live")) {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        super.onPageFinished(view, url);
+                        if (url != null && url.contains("neobattle.live")) {
+                            isInitialPageLoaded = true;
+                            pageLoadRetryCount = 0;
                             if (loadTimeoutRunnable != null) {
                                 mainHandler.removeCallbacks(loadTimeoutRunnable);
                                 loadTimeoutRunnable = null;
                             }
-                            handleInitialLoadFailure(view);
                         }
                     }
-                }
-            });
+
+                    @Override
+                    public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                        super.onReceivedError(view, request, error);
+                        if (request != null && request.isForMainFrame()) {
+                            Uri failingUri = request.getUrl();
+                            int errorCode = error != null ? error.getErrorCode() : 0;
+                            boolean isNetworkError =
+                                    errorCode == WebViewClient.ERROR_HOST_LOOKUP ||
+                                    errorCode == WebViewClient.ERROR_CONNECT ||
+                                    errorCode == WebViewClient.ERROR_TIMEOUT;
+
+                            if (failingUri != null && failingUri.getHost() != null && failingUri.getHost().contains("neobattle.live")) {
+                                if (loadTimeoutRunnable != null) {
+                                    mainHandler.removeCallbacks(loadTimeoutRunnable);
+                                    loadTimeoutRunnable = null;
+                                }
+                                if (!isInitialPageLoaded) {
+                                    handleInitialLoadFailure(view);
+                                } else if (isNetworkError && view != null) {
+                                    view.loadUrl("capacitor://localhost/offline.html");
+                                }
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                        super.onReceivedHttpError(view, request, errorResponse);
+                        if (request != null && request.isForMainFrame() && errorResponse != null) {
+                            Uri failingUri = request.getUrl();
+                            int statusCode = errorResponse.getStatusCode();
+                            if (statusCode >= 500
+                                    && failingUri != null
+                                    && failingUri.getHost() != null
+                                    && failingUri.getHost().contains("neobattle.live")
+                                    && view != null) {
+                                if (loadTimeoutRunnable != null) {
+                                    mainHandler.removeCallbacks(loadTimeoutRunnable);
+                                    loadTimeoutRunnable = null;
+                                }
+                                view.loadUrl("capacitor://localhost/offline.html");
+                            }
+                        }
+                    }
+                });
+            }
         }
     }
 
